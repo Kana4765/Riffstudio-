@@ -1,22 +1,20 @@
 #!/usr/bin/env node
 /**
- * Fetches the recorded General MIDI percussion sets (MIDI.js base64-MP3 format) into src/assets/drumkits/ so
- * Vite can bundle them with `?raw`. The app then runs fully offline in the Windows and Android builds.
+ * Fetches the FluidR3_GM General MIDI percussion set (MIDI.js base64-MP3 format) into src/assets/drumkits/ so
+ * Vite can bundle it with `?raw`. The app then runs fully offline in the Windows and Android builds.
+ * FluidR3 is the Rock kit and the fallback for the other kits, which are committed to the repository
+ * (src/assets/drumkits/generaluser/, made by scripts/render-generaluser-kits.py).
  *
- *  - FluidR3_GM  (required) — Rock and Jazz kits, and the fallback for every other recorded kit
- *  - MusyngKite  (optional) — Metal kit
- *  - FatBoy      (optional) — Pop kit
- *
- * Only the drum pieces RiffForge uses (GM notes 35–59) are kept, which keeps the bundle small.
+ * Only GM notes 35–59 (the drum pieces RiffForge uses and their neighbours) are kept, which keeps the bundle small.
  *
  * Runs automatically on `npm install` (postinstall) and before `npm run dev` / `npm run build`.
- * It never fails the install: a set that can't be downloaded gets an empty placeholder, and the app falls back
- * to FluidR3 (or, if that is missing too, to the procedural drum synth). Running it again replaces placeholders.
+ * It never fails the install: if the set can't be downloaded it writes an empty placeholder, and the Rock kit then
+ * uses the procedural drum synth. Running it again later replaces the placeholder.
  *
  * Environment:
- *   RIFFFORGE_SKIP_DRUM_DOWNLOAD=1   only make sure (placeholder) files exist; no network
- *   RIFFFORGE_DRUMKIT_URL=<url>      try this URL for FluidR3 before the built-in mirrors
- *   RIFFFORGE_FORCE_DRUM_DOWNLOAD=1  re-download even if valid sets are already present
+ *   RIFFFORGE_SKIP_DRUM_DOWNLOAD=1   only make sure a (placeholder) file exists; no network
+ *   RIFFFORGE_DRUMKIT_URL=<url>      try this URL before the built-in mirrors
+ *   RIFFFORGE_FORCE_DRUM_DOWNLOAD=1  re-download even if a valid set is already present
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -39,11 +37,7 @@ function mirrors(folder) {
   ];
 }
 
-const BANKS = [
-  { id: 'fluidr3', folder: 'FluidR3_GM', file: 'fluidr3-percussion-mp3.js', extra: process.env.RIFFFORGE_DRUMKIT_URL },
-  { id: 'musyngkite', folder: 'MusyngKite', file: 'musyngkite-percussion-mp3.js' },
-  { id: 'fatboy', folder: 'FatBoy', file: 'fatboy-percussion-mp3.js' },
-];
+const BANKS = [{ id: 'fluidr3', folder: 'FluidR3_GM', file: 'fluidr3-percussion-mp3.js', extra: process.env.RIFFFORGE_DRUMKIT_URL }];
 
 const SAMPLE_PATTERN = /["']([A-G][b#]?-?\d+)["']\s*:\s*["'](data:audio\/mp3;base64,[^"']+)["']/g;
 const SEMITONES = { C: 0, 'C#': 1, Db: 1, D: 2, 'D#': 3, Eb: 3, E: 4, F: 5, 'F#': 6, Gb: 6, G: 7, 'G#': 8, Ab: 8, A: 9, 'A#': 10, Bb: 10, B: 11 };
@@ -85,7 +79,7 @@ ${entries}
 
 function placeholder(label) {
   return `// RiffForge placeholder: the ${label} drum samples could not be downloaded during install.
-// Run \`npm run fetch-drums\` (with internet access) to fetch them; until then another kit's samples are used.
+// Run \`npm run fetch-drums\` (with internet access) to fetch them; until then the Rock kit uses synth drums.
 if (typeof(MIDI) === 'undefined') var MIDI = {};
 if (typeof(MIDI.Soundfont) === 'undefined') MIDI.Soundfont = {};
 MIDI.Soundfont.percussion = {};
@@ -147,7 +141,6 @@ async function fetchBank(bank) {
 }
 
 async function main() {
-  // Sequential: three multi-megabyte downloads in parallel can time out on slow connections.
   for (const bank of BANKS) await fetchBank(bank);
 }
 

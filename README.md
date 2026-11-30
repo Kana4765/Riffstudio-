@@ -7,7 +7,7 @@ Multi-track Guitar Pro-style tablature, overdrive/distortion and MIDI drum songw
 - **Files:** Save/Load `.json` and export Format-1 `.mid`. Inside Tauri these use native dialogs; in a browser they use file input and download.
 - **Home page:** create a new project (title, BPM, time signature) or start from one of four templates: Full Rock/Metal Band, Riff Sketchpad, Dual Guitar Harmony and Drum Groove Builder. You can also open a `.json` file or pick a recent project. The open project auto-saves to `localStorage` (`riffforge_recent_projects`) 0.8 s after each edit, and also when the app is hidden or closed.
 - **Tempo:** 30–300 BPM. While you type in the BPM field nothing is applied; the value is checked and set on Enter or when you leave the field, and Esc puts the old tempo back. There are −5/−1/+1/+5 buttons, and Tap Tempo averages your last 4 taps.
-- **Drums:** five built-in kits, picked per drum track in the drum-grid toolbar. **Rock** (default; FluidR3 samples, low toms, driven bus, big room), **Metal** (MusyngKite samples; short clicky kick, scooped mids, cracking snare, even "triggered" velocity, heavy compression), **Jazz** (FluidR3; small high-tuned kick and toms, wide soft dynamics, ride forward, open room), **Pop** (FatBoy samples; tight, polished studio kit) and **Electro** (an 808/909-style drum machine synthesised live). The sample sets are downloaded on `npm install` and bundled, so desktop and Android builds play them with no network access; each is loaded only when a kit that uses it is selected. A closed hi-hat cuts a ringing open hat, and every kit goes through the track's drum bus (saturation, glue compressor, stereo room) with its own settings. If a sample set is missing, its kit plays FluidR3 with the same voicing; if FluidR3 is missing too, the procedural drum synth plays. Older projects using the "Studio Acoustic" kit open with Pop.
+- **Drums:** five built-in recorded kits, picked per drum track in the drum-grid toolbar: **Rock** (default; FluidR3 standard kit, low toms, driven bus, big room), **Metal** (GeneralUser GS Power kit; gated clicky kick, scooped mids, cracking snare, even "triggered" velocity, heavy compression), **Jazz** (GeneralUser GS Jazz kit; wide soft dynamics, ride forward, open room), **Pop** (GeneralUser GS Standard kit; tight and polished) and **Electro** (GeneralUser GS 808/909 kit: 808 boom kick, 909 snare, 808 hats, toms and cymbal). All of them are bundled, so desktop and Android builds play them with no network access, and each is loaded only when a song uses it. A closed hi-hat cuts a ringing open hat, and every kit goes through the track's drum bus (saturation, glue compressor, stereo room) with its own settings. If a kit's samples can't load, it plays FluidR3 with the same voicing (Electro uses a synthesised drum machine instead); if FluidR3 is missing too, the procedural drum synth plays. Older projects using the "Studio Acoustic" kit open with Pop.
 - **Mobile (< 768 px):** the header keeps only Home, Play, Stop, the BPM stepper and a More menu. The mixer and the pedalboard open as slide-up sheets. Every touch target is at least 44 px, and the score and drum grid follow the playhead as it moves.
 
 ## Commands
@@ -53,19 +53,21 @@ it through the drum bus or **clear** it. Echo cancellation, noise suppression an
 ## Recorded drum kit download
 
 `scripts/fetch-drum-kits.mjs` runs on `npm install` and again before `npm run dev` and `npm run build`. It downloads
-the `FluidR3_GM`, `MusyngKite` and `FatBoy` `percussion-mp3.js` sets from Paul Rosen's fork of gleitz/midi-js-soundfonts
-(the fork that includes the percussion channel), keeping only GM notes 35–59. It tries GitHub Pages first, then jsDelivr,
-then raw.githubusercontent. The files are saved to `src/assets/drumkits/` (git-ignored), and Vite bundles them with `?raw`.
+`FluidR3_GM/percussion-mp3.js` (the Rock kit) from Paul Rosen's fork of gleitz/midi-js-soundfonts (the fork that
+includes the percussion channel), keeping only GM notes 35–59. It tries GitHub Pages first, then jsDelivr, then
+raw.githubusercontent. The file is saved to `src/assets/drumkits/fluidr3-percussion-mp3.js` (git-ignored), and Vite
+bundles it with `?raw`. The Metal, Jazz, Pop and Electro kits are committed in `src/assets/drumkits/generaluser/`;
+`scripts/render-generaluser-kits.py` re-renders them from the GeneralUser GS SoundFont if you want to change them.
 
 - If the download fails (for example when you're offline or behind a proxy that Node's `fetch` doesn't go through), the install
-  still succeeds. The script writes a placeholder; kits then fall back to FluidR3, or to synth drums if that is missing too. Run `npm run fetch-drums` later, or put any
-  MIDI.js-format percussion file at one of those paths yourself.
-- To use a different FluidR3 source, set `RIFFFORGE_DRUMKIT_URL=<url>`. To skip the network entirely, set `RIFFFORGE_SKIP_DRUM_DOWNLOAD=1`.
+  still succeeds. The script writes a placeholder and the Rock kit uses synth drums. Run `npm run fetch-drums` later, or put any
+  MIDI.js-format percussion file at that path yourself.
+- To use a different source, set `RIFFFORGE_DRUMKIT_URL=<url>`. To skip the network entirely, set `RIFFFORGE_SKIP_DRUM_DOWNLOAD=1`.
 - The npm package called `midi-js-soundfonts` is an empty placeholder (version 1.0.0, containing only a package.json), so it is not used.
 
 ## Credits
 
-FluidR3_GM soundfont by Frank Wen; MusyngKite and FatBoy soundfonts by their respective authors. MIDI.js pre-rendering by Benjamin Gleitzman (gleitz/midi-js-soundfonts),
+GeneralUser GS by S. Christian Collins (https://www.schristiancollins.com/generaluser.php; license in `src/assets/drumkits/generaluser/`). FluidR3_GM soundfont by Frank Wen. MIDI.js pre-rendering by Benjamin Gleitzman (gleitz/midi-js-soundfonts),
 with the percussion set from Paul Rosen's fork (paulrosen/midi-js-soundfonts). See those repositories for license terms.
 
 ## Keyboard shortcuts (tab editor)

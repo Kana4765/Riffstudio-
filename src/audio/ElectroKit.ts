@@ -4,7 +4,8 @@ import { scheduleCleanup, type DrumOutput, type VoiceHandle } from './Synthesize
 const METAL_FREQS = [205.3, 304.4, 369.6, 522.7, 540, 800] as const;
 
 /**
- * Electro kit: an analogue-style drum machine (808/909 flavour) synthesised live, so it needs no samples.
+ * Analogue-style drum machine (808/909 flavour) synthesised live. The Electro kit normally plays recorded 808/909
+ * samples; this is its fallback when those samples can't be loaded, and for any piece without a sample.
  *  - Kick: sine with a fast pitch drop and a long boom, a short click and a little saturation
  *  - Snare: two tuned triangle bodies + bright noise, layered with a three-burst hand clap
  *  - Hats and cymbals: six detuned square waves through band/highpass filters (+ noise for crash/china)

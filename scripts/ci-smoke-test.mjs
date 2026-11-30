@@ -132,10 +132,10 @@ if (ok && mode === 'fixed') {
     const db = (x) => (x > 0 ? (20 * Math.log10(x)).toFixed(0) : '-inf');
     let kitsOk = results.length === 5;
     for (const r of results) {
-      const src = r.status.state === 'ready' ? `recorded, ${r.status.source}, ${r.status.samples} samples` : r.status.state;
+      const src = r.status.state === 'ready' ? `${r.status.source}, ${r.status.samples} samples` : r.status.state;
       console.log(`[smoke:${mode}] kit ${r.kit.padEnd(7)} (${src}) peak ${r.peak.toFixed(2)}`);
       console.log(`[smoke:${mode}]     ${r.pieces.map((p) => `${p.note}:${db(p.rms)}dB/${(p.zcr * 1000).toFixed(0)}zc/${p.ringMs}ms`).join('  ')}`);
-      const expected = r.kit === 'electro' ? 'machine' : 'ready';
+      const expected = 'ready';
       const sounds = r.peak > 0.05 && r.peak < 2 && r.pieces.every((p) => p.rms > 0.002);
       if (r.status.state !== expected || !sounds) {
         console.log(`[smoke:${mode}]     ^ FAILED (status ${r.status.state}, expected ${expected}; every piece audible: ${sounds})`);
