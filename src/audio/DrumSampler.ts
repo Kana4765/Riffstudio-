@@ -118,6 +118,10 @@ const ROOM_DEFAULT: Partial<Record<number, number>> = {
 const TOMS = [41, 45, 48] as const;
 const each = <T,>(notes: readonly number[], value: T): Partial<Record<number, T>> => Object.fromEntries(notes.map((n) => [n, value]));
 
+/**
+ * Per-kit voicing. The GeneralUser kits are rendered about 12 dB hotter than FluidR3, so their `level` brings their
+ * kick and snare to roughly the Rock kit's loudness (Metal ~2 dB hotter, Jazz ~1 dB softer); CI checks this.
+ */
 export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
   rock: {
     pitch: { 36: -1, 38: -1.5, 41: -2, 45: -2, 48: -2, 49: -0.5, 52: -0.5 },
@@ -132,7 +136,7 @@ export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
     pitch: { 41: -1, 45: -1, 48: -1 },
     gain: { 36: 1.3, 38: 1.15, 42: 1.1, 46: 1.0, 41: 1.05, 45: 1.0, 48: 1.0, 49: 0.85, 51: 1.0, 52: 0.9 },
     room: { ...ROOM_DEFAULT, 38: 0.24, 41: 0.2, 45: 0.2, 48: 0.18, 49: 0.18, 52: 0.16 },
-    level: 1.0,
+    level: 0.24,
     // Triggered-sounding: every hit lands close to full level.
     velCurve: 1,
     velFloor: 0.5,
@@ -159,7 +163,7 @@ export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
     pitch: { 41: 2, 45: 2, 48: 2 },
     gain: { 36: 0.85, 38: 0.9, 42: 1.1, 46: 1.0, 41: 1.0, 45: 1.0, 48: 1.0, 49: 0.75, 51: 1.3, 52: 0.7 },
     room: { ...ROOM_DEFAULT, 36: 0.14, 38: 0.45, 41: 0.42, 45: 0.42, 48: 0.4, 49: 0.36, 51: 0.32 },
-    level: 1.1,
+    level: 0.36,
     // Wide dynamics: ghost notes really are quiet.
     velCurve: 2.1,
     velFloor: 0,
@@ -173,7 +177,7 @@ export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
     pitch: {},
     gain: { 36: 1.15, 38: 1.0, 42: 1.0, 46: 0.95, 41: 1.0, 45: 1.0, 48: 1.0, 49: 0.8, 51: 1.0, 52: 0.8 },
     room: { ...ROOM_DEFAULT, 38: 0.38, 41: 0.22, 45: 0.22, 48: 0.2 },
-    level: 1.0,
+    level: 0.28,
     velCurve: 1.4,
     velFloor: 0.1,
     softCutoff: 4500,
@@ -195,7 +199,7 @@ export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
     pitch: {},
     gain: { 36: 1.1, 38: 0.95, 42: 1.0, 46: 0.95, 41: 1.0, 45: 1.0, 48: 1.0, 49: 0.9, 51: 0.85, 52: 0.8 },
     room: { 38: 0.2, 41: 0.12, 45: 0.12, 48: 0.12, 49: 0.12, 51: 0.08, 52: 0.12 },
-    level: 1.0,
+    level: 0.21,
     velCurve: 1.2,
     velFloor: 0.2,
     softCutoff: 6000,

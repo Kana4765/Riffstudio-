@@ -142,6 +142,17 @@ if (ok && mode === 'fixed') {
         kitsOk = false;
       }
     }
+    // Switching kits shouldn't jump in volume: kick + snare loudness within 4 dB of the Rock kit.
+    const backbeatDb = (r) => {
+      const ks = r.pieces.filter((p) => p.note === 36 || p.note === 38);
+      return 10 * Math.log10(ks.reduce((s, p) => s + p.rms * p.rms, 0) / ks.length);
+    };
+    const rockDb = backbeatDb(results[0]);
+    for (const r of results) {
+      const diff = backbeatDb(r) - rockDb;
+      console.log(`[smoke:${mode}] kit ${r.kit.padEnd(7)} kick+snare loudness ${diff >= 0 ? '+' : ''}${diff.toFixed(1)} dB vs Rock`);
+      if (Math.abs(diff) > 4) kitsOk = false;
+    }
     for (let i = 0; i < results.length; i++) {
       for (let j = i + 1; j < results.length; j++) {
         const a = results[i].pieces;
