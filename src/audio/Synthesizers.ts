@@ -767,16 +767,17 @@ export class DrumBus {
   }
 
   /**
-   * Bus character per built-in kit: console drive, glue compression, makeup and room return.
+   * Bus character per built-in kit: console drive, glue compression, makeup and room return. Makeup also evens out
+   * loudness between kits (it sits after the compressor, so it scales the output linearly).
    * Applied with a short glide so switching kits while playing doesn't click.
    */
   setCharacter(character: BuiltInDrumKitId): void {
     const presets: Record<BuiltInDrumKitId, { drive: number; makeup: number; room: number; threshold: number; ratio: number }> = {
       rock: { drive: 1.0, makeup: 1.0, room: 0.75, threshold: -16, ratio: 4 },
-      metal: { drive: 1.3, makeup: 1.0, room: 0.35, threshold: -22, ratio: 6 },
+      metal: { drive: 1.3, makeup: 0.36, room: 0.35, threshold: -22, ratio: 6 },
       jazz: { drive: 0.45, makeup: 1.3, room: 0.8, threshold: -8, ratio: 2 },
-      pop: { drive: 0.7, makeup: 1.15, room: 0.5, threshold: -18, ratio: 4 },
-      electro: { drive: 0.9, makeup: 1.05, room: 0.35, threshold: -14, ratio: 3 },
+      pop: { drive: 0.7, makeup: 0.5, room: 0.5, threshold: -18, ratio: 4 },
+      electro: { drive: 0.9, makeup: 0.62, room: 0.35, threshold: -14, ratio: 3 },
     };
     const p = presets[character] ?? presets.rock;
     const t = this.ctx.currentTime;
