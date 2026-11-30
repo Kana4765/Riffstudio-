@@ -115,19 +115,35 @@ export interface PitchedTrack extends TrackBase {
   beats: TabBeat[];
 }
 
-/** Built-in recorded kits shipped with the app. */
-export type BuiltInDrumKitId = 'rock' | 'acoustic';
-export const BUILT_IN_DRUM_KIT_IDS: readonly BuiltInDrumKitId[] = ['rock', 'acoustic'];
-/** 'rock', 'acoustic', or the id of a user-created custom kit stored in IndexedDB. */
+/** Built-in kits shipped with the app (four recorded, one drum machine). */
+export type BuiltInDrumKitId = 'rock' | 'metal' | 'jazz' | 'pop' | 'electro';
+export const BUILT_IN_DRUM_KIT_IDS: readonly BuiltInDrumKitId[] = ['rock', 'metal', 'jazz', 'pop', 'electro'];
+/** A built-in kit id, or the id of a user-created custom kit stored in IndexedDB. */
 export type DrumKitId = string;
 
 export function isBuiltInKit(id: string): id is BuiltInDrumKitId {
   return (BUILT_IN_DRUM_KIT_IDS as readonly string[]).includes(id);
 }
 
+/**
+ * Reads a stored kit id. Kits from older versions are renamed: 'studio' and 'acoustic' (the clean studio
+ * kit) became 'pop'. Anything else that isn't a built-in kit is a custom kit id.
+ */
+export function migrateKitId(id: unknown): DrumKitId | null {
+  if (typeof id !== 'string' || !id.trim()) return null;
+  if (id === 'studio' || id === 'acoustic') return 'pop';
+  return id.slice(0, 80);
+}
+
+/** A built-in kit for a custom kit to fall back to; unknown values become 'rock'. */
+export function toBuiltInKit(id: unknown): BuiltInDrumKitId {
+  const m = migrateKitId(id);
+  return m && isBuiltInKit(m) ? m : 'rock';
+}
+
 export interface DrumTrack extends TrackBase {
   instrumentType: 'drums';
-  /** Recorded sample kit used for playback: 'rock' (default), 'acoustic', or a custom kit id. */
+  /** Kit used for playback: a built-in kit ('rock' by default) or a custom kit id. */
   kit?: DrumKitId;
   /** Name of the selected custom kit (shown if the kit is missing on another device). */
   kitName?: string;

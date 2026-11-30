@@ -1,5 +1,8 @@
-import { PPQ, isDrumTrack, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
+import { PPQ, isBuiltInKit, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
 import { barStartTicks, beatTicks, getBarTempo, harmonicPitch, layoutBar, notePitch, tieExtensions } from './timing';
+
+/** GS drum-kit programs: 0 Standard, 16 Power, 25 TR-808, 32 Jazz. */
+const GM_DRUM_KIT_PROGRAM: Record<BuiltInDrumKitId, number> = { rock: 16, metal: 16, jazz: 32, pop: 0, electro: 25 };
 
 interface MidiEvent {
   tick: number;
@@ -131,10 +134,9 @@ function pitchedTrackEvents(song: Song, track: PitchedTrack, channel: number): M
 function drumTrackEvents(song: Song, track: Track & { instrumentType: 'drums' }): MidiEvent[] {
   const channel = 9;
   const events = trackHeaderEvents(track, channel);
-  // GM2 / GS drum-kit program on channel 10: 0 = Standard (acoustic), 16 = Rock (power) kit.
-  // Custom kits use the program of the built-in kit they fall back to.
-  const base = track.kit === 'acoustic' || track.kit === 'rock' ? track.kit : (track.kitBase ?? 'rock');
-  events.push({ tick: 0, order: 2, data: [0xc9, base === 'acoustic' ? 0 : 16] });
+  // GS / GM2 drum-kit program on channel 10. Custom kits use the program of the built-in kit they fall back to.
+  const base = isBuiltInKit(track.kit ?? 'rock') ? (track.kit as BuiltInDrumKitId) : (track.kitBase ?? 'rock');
+  events.push({ tick: 0, order: 2, data: [0xc9, GM_DRUM_KIT_PROGRAM[base]] });
   const { starts } = barStartTicks(song.bars);
   for (const hit of track.hits) {
     const barStart = starts[hit.barIndex];

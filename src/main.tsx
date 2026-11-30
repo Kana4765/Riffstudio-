@@ -3,6 +3,12 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 
+// CI audio self-test hook (see scripts/ci-smoke-test.mjs); not loaded in normal use.
+if (window.location.search.includes('selftest')) {
+  (window as unknown as { __riffforgeSelfTest: () => Promise<unknown> }).__riffforgeSelfTest = async () =>
+    (await import('./audio/selfTest')).runSelfTest();
+}
+
 const container = document.getElementById('root');
 if (!container) throw new Error('Root element #root not found');
 

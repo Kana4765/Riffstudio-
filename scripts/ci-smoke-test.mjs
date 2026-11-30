@@ -123,6 +123,43 @@ if (ok && mode === 'fixed' && existsSync('gp-samples')) {
     }
   }
 }
+// Drum kits: render every built-in kit offline in the real bundle and check each one sounds, and differently.
+if (ok && mode === 'fixed') {
+  try {
+    await page.goto('http://127.0.0.1:4173/index.html?selftest');
+    await page.waitForFunction(() => typeof window.__riffforgeSelfTest === 'function', null, { timeout: 15_000 });
+    const results = await page.evaluate(() => window.__riffforgeSelfTest());
+    const db = (x) => (x > 0 ? (20 * Math.log10(x)).toFixed(0) : '-inf');
+    let kitsOk = results.length === 5;
+    for (const r of results) {
+      const src = r.status.state === 'ready' ? `recorded, ${r.status.source}, ${r.status.samples} samples` : r.status.state;
+      console.log(`[smoke:${mode}] kit ${r.kit.padEnd(7)} (${src}) peak ${r.peak.toFixed(2)}`);
+      console.log(`[smoke:${mode}]     ${r.pieces.map((p) => `${p.note}:${db(p.rms)}dB/${(p.zcr * 1000).toFixed(0)}zc/${p.ringMs}ms`).join('  ')}`);
+      const expected = r.kit === 'electro' ? 'machine' : 'ready';
+      const sounds = r.peak > 0.05 && r.peak < 2 && r.pieces.every((p) => p.rms > 0.002);
+      if (r.status.state !== expected || !sounds) {
+        console.log(`[smoke:${mode}]     ^ FAILED (status ${r.status.state}, expected ${expected}; every piece audible: ${sounds})`);
+        kitsOk = false;
+      }
+    }
+    for (let i = 0; i < results.length; i++) {
+      for (let j = i + 1; j < results.length; j++) {
+        const a = results[i].pieces;
+        const b = results[j].pieces;
+        const d = a.reduce((s, p, k) => s + Math.abs(Math.log(p.rms / b[k].rms)) + Math.abs(Math.log((p.zcr + 1e-4) / (b[k].zcr + 1e-4))), 0) / a.length;
+        if (d < 0.15) {
+          console.log(`[smoke:${mode}] kits ${results[i].kit} and ${results[j].kit} sound almost the same (difference ${d.toFixed(3)})`);
+          kitsOk = false;
+        }
+      }
+    }
+    console.log(`[smoke:${mode}] drum kits: ${kitsOk ? 'all 5 render and differ' : 'FAILED'}`);
+    ok = kitsOk;
+  } catch (err) {
+    console.log(`[smoke:${mode}] drum kit self-test failed: ${err instanceof Error ? err.message.split('\n')[0] : err}`);
+    ok = false;
+  }
+}
 await page.screenshot({ path: shot, fullPage: false });
 for (const p of problems.slice(0, 15)) console.log(`[smoke:${mode}]   ${p}`);
 await browser.close();

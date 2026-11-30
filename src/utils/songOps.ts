@@ -10,6 +10,8 @@ import {
   DURATIONS,
   MAX_BPM,
   isBuiltInKit,
+  migrateKitId,
+  toBuiltInKit,
   MIN_BPM,
   DENOMINATORS,
   MAX_NUMERATOR,
@@ -303,12 +305,11 @@ function normalizeTrack(v: unknown, bars: Bar[], index: number): Track | null {
   };
   if (instrumentType === 'drums') {
     const hits = Array.isArray(v.hits) ? v.hits.map((h) => normalizeHit(h, bars)).filter((h): h is DrumHit => h !== null) : [];
-    // 'studio' was the pre-1.2 name of the acoustic kit.
-    const rawKit = typeof v.kit === 'string' && v.kit.trim() ? (v.kit === 'studio' ? 'acoustic' : v.kit.slice(0, 80)) : 'rock';
+    const rawKit = migrateKitId(v.kit) ?? 'rock';
     const drum: DrumTrack = { ...base, instrumentType: 'drums', kit: rawKit, hits };
     if (!isBuiltInKit(rawKit)) {
       if (typeof v.kitName === 'string') drum.kitName = v.kitName.slice(0, 80);
-      drum.kitBase = v.kitBase === 'acoustic' ? 'acoustic' : 'rock';
+      drum.kitBase = toBuiltInKit(v.kitBase);
     }
     return drum;
   }

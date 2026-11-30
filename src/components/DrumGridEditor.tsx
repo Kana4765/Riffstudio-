@@ -43,11 +43,21 @@ function KitBadge({ status, custom }: { status: DrumKitStatus; custom: CustomKit
       </span>
     );
   }
+  if (status.state === 'machine') {
+    return (
+      <span
+        className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300"
+        title="Analogue-style drum machine, synthesised live"
+      >
+        <CheckCircle2 size={12} /> Drum Machine
+      </span>
+    );
+  }
   if (status.state === 'ready') {
     return (
       <span
         className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300"
-        title={`${status.samples} recorded samples decoded${status.failed ? `, ${status.failed} failed (synth used for those)` : ''}`}
+        title={`${status.source ? `${status.source}: ` : ''}${status.samples} recorded samples decoded${status.failed ? `, ${status.failed} failed (synth used for those)` : ''}`}
       >
         <CheckCircle2 size={12} /> Real Kit Loaded
       </span>
@@ -217,7 +227,7 @@ export function DrumGridEditor({
             <optgroup label="Built-in Kits">
               {DRUM_KITS.map((k) => (
                 <option key={k.id} value={k.id}>
-                  {k.label}
+                  {k.label} — {k.description}
                 </option>
               ))}
             </optgroup>
@@ -229,7 +239,7 @@ export function DrumGridEditor({
               ))}
               {missingCustom && (
                 <option value={kitId}>
-                  {track.kitName ?? 'Custom kit'} — not on this device (using {track.kitBase === 'acoustic' ? 'Acoustic' : 'Rock'})
+                  {track.kitName ?? 'Custom kit'} — not on this device (using {builtInKitLabel(track.kitBase ?? 'rock')})
                 </option>
               )}
             </optgroup>

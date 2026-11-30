@@ -4,43 +4,74 @@ import type { DrumOutput, VoiceHandle } from './Synthesizers';
 import { trimLeadingSilence } from './trimSilence';
 
 /**
- * Recorded General MIDI drum kit player.
+ * Built-in drum kits and the recorded-sample player.
  *
- * The samples come from the FluidR3_GM percussion soundfont in MIDI.js format
- * (`MIDI.Soundfont.percussion = { "C2": "data:audio/mp3;base64,..." }`). They are downloaded into
- * src/assets/drumkits by scripts/fetch-drum-kits.mjs and bundled by Vite with `?raw`. The import is lazy,
- * so the ~0.8 MB kit becomes its own local chunk: no network access at runtime and no startup delay.
- *
- * Two built-in kits share the same recordings:
- *  - 'rock'     — rock voicing: kick/snare/toms tuned down, harder hits, more room and bus drive
- *  - 'acoustic' — the kit as recorded
+ * Four kits play recorded General MIDI percussion sets (MIDI.js format,
+ * `MIDI.Soundfont.percussion = { "C2": "data:audio/mp3;base64,..." }`), downloaded into src/assets/drumkits by
+ * scripts/fetch-drum-kits.mjs and bundled by Vite with `?raw`. Each set is its own lazily imported local chunk, so
+ * there is no network access at runtime and only the sets a song uses get decoded:
+ *  - Rock  — FluidR3, toms and snare tuned down, hard hits, big room, driven bus
+ *  - Metal — MusyngKite, short clicky kick, scooped mids, cracking snare, consistent "triggered" velocity, heavy bus
+ *  - Jazz  — FluidR3, small high-tuned kick and toms, wide soft dynamics, ride forward, open room, light bus
+ *  - Pop   — FatBoy, tight polished studio kit with a crisp snare
+ * A set that couldn't be downloaded falls back to FluidR3 with the same kit voicing.
+ * The fifth kit, Electro, is an analogue-style drum machine synthesised live (see ElectroKit.ts).
  *
  * Custom kits (IndexedDB, see drumKitStorage.ts) are decoded and auto-trimmed on demand and cached per kit id.
  * A custom sample plays at its natural recorded pitch; empty slots fall back to the kit's built-in `baseKit`.
- * Any note with no sample anywhere makes `play()` return null, and the caller then uses the procedural synth.
+ * Any note with no sample anywhere makes `play()` return null, and the caller then uses a synth.
  */
 
 export type DrumKitStatus =
   | { state: 'idle' }
   | { state: 'loading' }
-  | { state: 'ready'; samples: number; failed: number }
+  | { state: 'ready'; samples: number; failed: number; source?: string }
+  | { state: 'machine' }
   | { state: 'unavailable'; reason: string };
+
+export type DrumBank = 'fluidr3' | 'musyngkite' | 'fatboy';
+
+const BANK_LABELS: Record<DrumBank, string> = { fluidr3: 'FluidR3', musyngkite: 'MusyngKite', fatboy: 'FatBoy' };
+
+/** Each set is a separate local chunk, imported only when a kit that uses it is selected. */
+const BANK_SOURCES: Record<DrumBank, () => Promise<string>> = {
+  fluidr3: async () => (await import('../assets/drumkits/fluidr3-percussion-mp3.js?raw')).default,
+  musyngkite: async () => (await import('../assets/drumkits/musyngkite-percussion-mp3.js?raw')).default,
+  fatboy: async () => (await import('../assets/drumkits/fatboy-percussion-mp3.js?raw')).default,
+};
 
 export interface DrumKitInfo {
   id: BuiltInDrumKitId;
   label: string;
+  description: string;
+  /** Sample set the kit plays, or 'machine' for the synthesised drum machine. */
+  bank: DrumBank | 'machine';
 }
 
 export const DRUM_KITS: readonly DrumKitInfo[] = [
-  { id: 'rock', label: 'Rock Kit (FluidR3, rock voicing)' },
-  { id: 'acoustic', label: 'Studio Acoustic (FluidR3)' },
+  { id: 'rock', label: 'Rock', description: 'Big, roomy rock kit with low toms', bank: 'fluidr3' },
+  { id: 'metal', label: 'Metal', description: 'Tight clicky kick, cracking snare, even hits', bank: 'musyngkite' },
+  { id: 'jazz', label: 'Jazz', description: 'Small high-tuned kit, soft dynamics, ride forward', bank: 'fluidr3' },
+  { id: 'pop', label: 'Pop', description: 'Clean, polished studio kit', bank: 'fatboy' },
+  { id: 'electro', label: 'Electro', description: 'Analogue drum machine (808/909 style)', bank: 'machine' },
 ];
 
-export function builtInKitLabel(id: BuiltInDrumKitId): string {
-  return DRUM_KITS.find((k) => k.id === id)?.label ?? id;
+export function kitInfo(id: BuiltInDrumKitId): DrumKitInfo {
+  return DRUM_KITS.find((k) => k.id === id) ?? DRUM_KITS[0];
 }
 
-interface Voicing {
+export function builtInKitLabel(id: BuiltInDrumKitId): string {
+  return kitInfo(id).label;
+}
+
+interface EqBand {
+  type: 'peaking' | 'lowshelf' | 'highshelf' | 'highpass';
+  freq: number;
+  gain?: number;
+  q?: number;
+}
+
+export interface Voicing {
   /** Semitone shift per GM note (playbackRate). */
   pitch: Partial<Record<number, number>>;
   /** Linear gain trim per GM note. */
@@ -49,6 +80,15 @@ interface Voicing {
   room: Partial<Record<number, number>>;
   /** Overall kit gain. */
   level: number;
+  /** Velocity response: level = floor + (1 - floor) * v^curve. */
+  velCurve: number;
+  velFloor: number;
+  /** Lowpass cutoff of the softest hit (harder hits open up to full bandwidth). */
+  softCutoff: number;
+  /** Extra EQ per GM note. */
+  eq?: Partial<Record<number, readonly EqBand[]>>;
+  /** Longest ring per GM note in seconds; longer samples fade out over 80 ms (gating). */
+  maxLength?: Partial<Record<number, number>>;
 }
 
 const ROOM_DEFAULT: Partial<Record<number, number>> = {
@@ -64,20 +104,90 @@ const ROOM_DEFAULT: Partial<Record<number, number>> = {
   52: 0.2,
 };
 
-export const KIT_VOICINGS: Record<BuiltInDrumKitId, Voicing> = {
-  acoustic: {
-    pitch: {},
-    gain: { 36: 1.0, 38: 0.95, 42: 0.75, 46: 0.75, 41: 0.95, 45: 0.95, 48: 0.95, 49: 0.75, 51: 0.7, 52: 0.75 },
-    room: ROOM_DEFAULT,
-    level: 1.0,
-  },
+const TOMS = [41, 45, 48] as const;
+const each = <T,>(notes: readonly number[], value: T): Partial<Record<number, T>> => Object.fromEntries(notes.map((n) => [n, value]));
+
+export const KIT_VOICINGS: Record<Exclude<BuiltInDrumKitId, 'electro'>, Voicing> = {
   rock: {
     pitch: { 36: -1, 38: -1.5, 41: -2, 45: -2, 48: -2, 49: -0.5, 52: -0.5 },
     gain: { 36: 1.25, 38: 1.15, 42: 0.7, 46: 0.75, 41: 1.1, 45: 1.05, 48: 1.0, 49: 0.85, 51: 0.7, 52: 0.85 },
     room: { ...ROOM_DEFAULT, 38: 0.5, 41: 0.42, 45: 0.4, 48: 0.38, 49: 0.3 },
     level: 1.0,
+    velCurve: 1.6,
+    velFloor: 0,
+    softCutoff: 3500,
+  },
+  metal: {
+    pitch: { 36: 1, 38: 1, 41: -1, 45: -1, 48: -1 },
+    gain: { 36: 1.4, 38: 1.2, 42: 0.65, 46: 0.7, 41: 1.15, 45: 1.1, 48: 1.05, 49: 0.8, 51: 0.7, 52: 0.9 },
+    room: { ...ROOM_DEFAULT, 38: 0.24, 41: 0.2, 45: 0.2, 48: 0.18, 49: 0.18, 52: 0.16 },
+    level: 0.95,
+    // Triggered-sounding: every hit lands close to full level.
+    velCurve: 1,
+    velFloor: 0.5,
+    softCutoff: 9000,
+    eq: {
+      36: [
+        { type: 'highpass', freq: 35 },
+        { type: 'lowshelf', freq: 75, gain: 4 },
+        { type: 'peaking', freq: 380, gain: -8, q: 1.2 },
+        { type: 'peaking', freq: 4200, gain: 10, q: 1.3 },
+      ],
+      38: [
+        { type: 'peaking', freq: 220, gain: 3, q: 1 },
+        { type: 'peaking', freq: 5000, gain: 5, q: 0.8 },
+      ],
+      ...each(TOMS, [
+        { type: 'peaking', freq: 450, gain: -4, q: 1 },
+        { type: 'peaking', freq: 4000, gain: 3, q: 1 },
+      ] as const),
+    },
+    maxLength: { 36: 0.3, 41: 0.9, 45: 0.8, 48: 0.7 },
+  },
+  jazz: {
+    pitch: { 36: 5, 38: 2, 41: 4, 45: 4, 48: 4, 51: 0.5 },
+    gain: { 36: 0.7, 38: 0.85, 42: 0.8, 46: 0.7, 41: 0.85, 45: 0.85, 48: 0.85, 49: 0.7, 51: 1.15, 52: 0.6 },
+    room: { ...ROOM_DEFAULT, 36: 0.14, 38: 0.45, 41: 0.42, 45: 0.42, 48: 0.4, 49: 0.36, 51: 0.32 },
+    level: 1.1,
+    // Wide dynamics: ghost notes really are quiet.
+    velCurve: 2.1,
+    velFloor: 0,
+    softCutoff: 2200,
+    eq: {
+      36: [{ type: 'highpass', freq: 50 }],
+      38: [{ type: 'highshelf', freq: 4000, gain: -3 }],
+      51: [{ type: 'peaking', freq: 6500, gain: 2, q: 0.8 }],
+    },
+    maxLength: { 36: 0.9 },
+  },
+  pop: {
+    pitch: { 38: 0.5 },
+    gain: { 36: 1.15, 38: 1.05, 42: 0.75, 46: 0.7, 41: 0.95, 45: 0.95, 48: 0.95, 49: 0.75, 51: 0.7, 52: 0.7 },
+    room: { ...ROOM_DEFAULT, 38: 0.38, 41: 0.22, 45: 0.22, 48: 0.2 },
+    level: 1.0,
+    velCurve: 1.4,
+    velFloor: 0.1,
+    softCutoff: 4500,
+    eq: {
+      36: [
+        { type: 'lowshelf', freq: 60, gain: 3 },
+        { type: 'peaking', freq: 320, gain: -4, q: 1 },
+        { type: 'peaking', freq: 3000, gain: 3, q: 1 },
+      ],
+      38: [
+        { type: 'peaking', freq: 200, gain: 2, q: 1 },
+        { type: 'highshelf', freq: 6000, gain: 3 },
+      ],
+      42: [{ type: 'highshelf', freq: 8000, gain: 2 }],
+    },
+    maxLength: { 36: 0.5 },
   },
 };
+
+/** Kits that play recorded samples. */
+export function isSampledKit(id: BuiltInDrumKitId): id is Exclude<BuiltInDrumKitId, 'electro'> {
+  return kitInfo(id).bank !== 'machine';
+}
 
 const SAMPLE_PATTERN = /["']([A-G][b#]?-?\d+)["']\s*:\s*["']data:audio\/mp3;base64,([^"']+)["']/g;
 
@@ -138,14 +248,8 @@ function decode(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> 
   });
 }
 
-/** Lazily imports the bundled kit text (separate local chunk). */
-export async function loadBundledKitSource(): Promise<string> {
-  const mod = await import('../assets/drumkits/fluidr3-percussion-mp3.js?raw');
-  return mod.default;
-}
-
 /** Custom samples: natural pitch, unity gain, standard room sends. */
-const CUSTOM_VOICING: Voicing = { pitch: {}, gain: {}, room: ROOM_DEFAULT, level: 1.0 };
+const CUSTOM_VOICING: Voicing = { pitch: {}, gain: {}, room: ROOM_DEFAULT, level: 1.0, velCurve: 1.6, velFloor: 0, softCutoff: 3500 };
 
 export type CustomKitLoadState = 'loading' | 'ready';
 
@@ -160,6 +264,7 @@ interface CustomKitEntry {
 }
 
 const CHOKE_RAMP = 0.025;
+const GATE_RAMP = 0.08;
 const HUMANIZE_RATE = 0.012;
 const HUMANIZE_GAIN = 0.03;
 
@@ -168,20 +273,55 @@ function createDecodeContext(): BaseAudioContext {
   return new OfflineAudioContext(1, 1, 44100);
 }
 
+interface BankEntry {
+  buffers: Map<number, AudioBuffer>;
+  status: DrumKitStatus;
+  promise: Promise<void> | null;
+}
+
 export class DrumSampler {
-  private readonly buffers = new Map<number, AudioBuffer>();
+  private readonly banks = new Map<DrumBank, BankEntry>();
   private readonly custom = new Map<string, CustomKitEntry>();
-  private status: DrumKitStatus = { state: 'idle' };
-  private loading: Promise<void> | null = null;
   private readonly listeners = new Set<() => void>();
   private readonly makeDecodeContext: () => BaseAudioContext;
+  private readonly sources: Record<DrumBank, () => Promise<string>>;
 
-  constructor(makeDecodeContext: () => BaseAudioContext = createDecodeContext) {
+  constructor(makeDecodeContext: () => BaseAudioContext = createDecodeContext, sources: Record<DrumBank, () => Promise<string>> = BANK_SOURCES) {
     this.makeDecodeContext = makeDecodeContext;
+    this.sources = sources;
   }
 
+  private bank(id: DrumBank): BankEntry {
+    let entry = this.banks.get(id);
+    if (!entry) {
+      entry = { buffers: new Map(), status: { state: 'idle' }, promise: null };
+      this.banks.set(id, entry);
+    }
+    return entry;
+  }
+
+  /** Status of FluidR3, the set every recorded kit falls back to. */
   get kitStatus(): DrumKitStatus {
-    return this.status;
+    return this.bank('fluidr3').status;
+  }
+
+  /** What the given kit will actually play, for the kit badge. */
+  statusFor(kitId: DrumKitId, fallbackBase: BuiltInDrumKitId = 'rock'): DrumKitStatus {
+    const base = this.baseKitOf(kitId, fallbackBase);
+    const info = kitInfo(base);
+    if (info.bank === 'machine') return { state: 'machine' };
+    const own = this.bank(info.bank).status;
+    if (own.state === 'ready') return { ...own, source: BANK_LABELS[info.bank] };
+    if (own.state === 'unavailable' && info.bank !== 'fluidr3') {
+      const fluid = this.kitStatus;
+      return fluid.state === 'ready' ? { ...fluid, source: `FluidR3 (${BANK_LABELS[info.bank]} not bundled)` } : fluid;
+    }
+    return own;
+  }
+
+  /** Changes whenever any sample set's loading state changes (cheap equality key for React state). */
+  get statusKey(): string {
+    return [...this.banks.entries()].map(([id, b]) => `${id}:${b.status.state}`).join('|');
   }
 
   subscribe(listener: () => void): () => void {
@@ -189,36 +329,45 @@ export class DrumSampler {
     return () => this.listeners.delete(listener);
   }
 
-  private setStatus(status: DrumKitStatus): void {
-    this.status = status;
-    this.emit();
-  }
-
   private emit(): void {
     for (const l of this.listeners) l();
   }
 
-  /**
-   * Decodes every sample once, before any user gesture; later calls reuse the same promise. This doesn't need
-   * the playback AudioContext.
-   */
-  load(source: () => Promise<string> = loadBundledKitSource): Promise<void> {
-    this.loading ??= this.doLoad(source);
-    return this.loading;
+  /** Decodes FluidR3 (the fallback for every recorded kit) before any user gesture; later calls reuse it. */
+  load(): Promise<void> {
+    return this.loadBank('fluidr3');
   }
 
-  private async doLoad(source: () => Promise<string>): Promise<void> {
-    this.setStatus({ state: 'loading' });
+  /** Makes sure the samples a kit needs are decoded (FluidR3 too, as the fallback). */
+  async ensureKit(kitId: DrumKitId, fallbackBase: BuiltInDrumKitId = 'rock'): Promise<void> {
+    const info = kitInfo(this.baseKitOf(kitId, fallbackBase));
+    const jobs = [this.loadBank('fluidr3')];
+    if (info.bank !== 'machine' && info.bank !== 'fluidr3') jobs.push(this.loadBank(info.bank));
+    await Promise.all(jobs);
+  }
+
+  loadBank(id: DrumBank): Promise<void> {
+    const entry = this.bank(id);
+    entry.promise ??= this.doLoad(id, entry);
+    return entry.promise;
+  }
+
+  private async doLoad(id: DrumBank, entry: BankEntry): Promise<void> {
+    const set = (status: DrumKitStatus) => {
+      entry.status = status;
+      this.emit();
+    };
+    set({ state: 'loading' });
     let text: string;
     try {
-      text = await source();
+      text = await this.sources[id]();
     } catch (err) {
-      this.setStatus({ state: 'unavailable', reason: `kit file missing (${err instanceof Error ? err.message : String(err)})` });
+      set({ state: 'unavailable', reason: `kit file missing (${err instanceof Error ? err.message : String(err)})` });
       return;
     }
     const samples = parseMidiJsSoundfont(text);
     if (samples.size === 0) {
-      this.setStatus({ state: 'unavailable', reason: 'kit not downloaded — run `npm run fetch-drums`' });
+      set({ state: 'unavailable', reason: `${BANK_LABELS[id]} samples not downloaded — run \`npm run fetch-drums\`` });
       return;
     }
     let failed = 0;
@@ -226,45 +375,47 @@ export class DrumSampler {
     try {
       decodeCtx = this.makeDecodeContext();
     } catch (err) {
-      this.setStatus({ state: 'unavailable', reason: `Web Audio unavailable (${err instanceof Error ? err.message : String(err)})` });
+      set({ state: 'unavailable', reason: `Web Audio unavailable (${err instanceof Error ? err.message : String(err)})` });
       return;
     }
     await Promise.all(
       [...samples.entries()].map(async ([midi, b64]) => {
         try {
-          this.buffers.set(midi, await decode(decodeCtx, base64ToArrayBuffer(b64)));
+          entry.buffers.set(midi, await decode(decodeCtx, base64ToArrayBuffer(b64)));
         } catch {
           failed += 1;
         }
       }),
     );
-    if (this.buffers.size === 0) this.setStatus({ state: 'unavailable', reason: 'samples could not be decoded' });
-    else this.setStatus({ state: 'ready', samples: this.buffers.size, failed });
+    if (entry.buffers.size === 0) set({ state: 'unavailable', reason: 'samples could not be decoded' });
+    else set({ state: 'ready', samples: entry.buffers.size, failed });
   }
 
   has(midiNote: number): boolean {
-    return this.buffers.has(midiNote);
+    return this.bank('fluidr3').buffers.has(midiNote);
   }
 
   // ----------------------------------------------------------------------------------- custom kits
 
-  /** Built-in kit that drives the DrumBus character for any kit id (custom kits use their base kit). */
-  baseKitOf(kitId: DrumKitId): BuiltInDrumKitId {
+  /**
+   * Built-in kit behind any kit id: itself, or the base kit of a custom kit. `fallbackBase` is used for a
+   * custom kit that isn't loaded on this device (the song stores the base it was made with).
+   */
+  baseKitOf(kitId: DrumKitId, fallbackBase: BuiltInDrumKitId = 'rock'): BuiltInDrumKitId {
     if (isBuiltInKit(kitId)) return kitId;
-    return this.custom.get(kitId)?.baseKit ?? 'rock';
+    return this.custom.get(kitId)?.baseKit ?? fallbackBase;
   }
 
   /** Picks the sample for a hit: custom slot (natural pitch) -> base built-in kit (with its voicing). */
-  private resolve(kitId: DrumKitId, midiNote: number): { buffer: AudioBuffer; voicing: Voicing } | null {
-    let base: BuiltInDrumKitId = 'rock';
-    if (isBuiltInKit(kitId)) base = kitId;
-    else {
-      const entry = this.custom.get(kitId);
-      const own = entry?.buffers.get(midiNote);
+  private resolve(kitId: DrumKitId, midiNote: number, fallbackBase: BuiltInDrumKitId): { buffer: AudioBuffer; voicing: Voicing } | null {
+    if (!isBuiltInKit(kitId)) {
+      const own = this.custom.get(kitId)?.buffers.get(midiNote);
       if (own) return { buffer: own, voicing: CUSTOM_VOICING };
-      base = entry?.baseKit ?? 'rock';
     }
-    const buffer = this.buffers.get(midiNote);
+    const base = this.baseKitOf(kitId, fallbackBase);
+    if (!isSampledKit(base)) return null;
+    const bank = kitInfo(base).bank as DrumBank;
+    const buffer = this.banks.get(bank)?.buffers.get(midiNote) ?? this.banks.get('fluidr3')?.buffers.get(midiNote);
     return buffer ? { buffer, voicing: KIT_VOICINGS[base] } : null;
   }
 
@@ -349,8 +500,16 @@ export class DrumSampler {
    * Plays one recorded hit into the drum bus. Returns null when no decoded sample exists for the note, so
    * the caller can fall back to the synth.
    */
-  play(ctx: BaseAudioContext, out: DrumOutput, midiNote: number, velocity: number, time: number, kit: DrumKitId): VoiceHandle | null {
-    const resolved = this.resolve(kit, midiNote);
+  play(
+    ctx: BaseAudioContext,
+    out: DrumOutput,
+    midiNote: number,
+    velocity: number,
+    time: number,
+    kit: DrumKitId,
+    fallbackBase: BuiltInDrumKitId = 'rock',
+  ): VoiceHandle | null {
+    const resolved = this.resolve(kit, midiNote, fallbackBase);
     if (!resolved) return null;
     const { buffer, voicing } = resolved;
     const v = Math.min(127, Math.max(1, velocity)) / 127;
@@ -364,15 +523,26 @@ export class DrumSampler {
     // Softer hits are also darker, the way a real drum responds.
     const tone = ctx.createBiquadFilter();
     tone.type = 'lowpass';
-    tone.frequency.value = Math.min(ctx.sampleRate * 0.45, 3500 + 18000 * Math.pow(v, 1.3));
+    tone.frequency.value = Math.min(ctx.sampleRate * 0.45, voicing.softCutoff + 18000 * Math.pow(v, 1.3));
     tone.Q.value = 0;
+    const nodes: AudioNode[] = [src, tone];
+    let chainEnd: AudioNode = src.connect(tone);
+    for (const band of voicing.eq?.[midiNote] ?? []) {
+      const f = ctx.createBiquadFilter();
+      f.type = band.type;
+      f.frequency.value = Math.min(ctx.sampleRate * 0.45, band.freq);
+      f.Q.value = band.q ?? 0.7071;
+      f.gain.value = band.gain ?? 0;
+      chainEnd = chainEnd.connect(f);
+      nodes.push(f);
+    }
 
-    const level = Math.pow(v, 1.6) * (voicing.gain[midiNote] ?? 1) * voicing.level * (1 + (Math.random() * 2 - 1) * HUMANIZE_GAIN);
+    const shaped = voicing.velFloor + (1 - voicing.velFloor) * Math.pow(v, voicing.velCurve);
+    const level = shaped * (voicing.gain[midiNote] ?? 1) * voicing.level * (1 + (Math.random() * 2 - 1) * HUMANIZE_GAIN);
     const amp = ctx.createGain();
     amp.gain.setValueAtTime(level, time);
-
-    src.connect(tone).connect(amp).connect(out.dry);
-    const nodes: AudioNode[] = [src, tone, amp];
+    chainEnd.connect(amp).connect(out.dry);
+    nodes.push(amp);
     const roomLevel = voicing.room[midiNote] ?? 0;
     if (roomLevel > 0) {
       const send = ctx.createGain();
@@ -382,8 +552,15 @@ export class DrumSampler {
     }
 
     src.start(time);
-    const naturalEnd = time + buffer.duration / rate;
-    let endTime = naturalEnd;
+    let endTime = time + buffer.duration / rate;
+    const gate = voicing.maxLength?.[midiNote];
+    if (gate !== undefined && endTime > time + gate + GATE_RAMP) {
+      // Gated ring (tight metal kick, shorter toms).
+      amp.gain.setValueAtTime(level, time + gate);
+      amp.gain.linearRampToValueAtTime(0, time + gate + GATE_RAMP);
+      endTime = time + gate + GATE_RAMP + 0.005;
+      src.stop(endTime);
+    }
     src.onended = () => {
       for (const n of nodes) n.disconnect();
     };
@@ -396,6 +573,8 @@ export class DrumSampler {
         // Choke (e.g. closed hi-hat cutting an open hi-hat): 25 ms fade, then stop.
         if (at >= endTime) return;
         const t = Math.max(at, time);
+        // Inside a gate fade the voice is already fading out: let it finish.
+        if (gate !== undefined && t >= time + gate) return;
         amp.gain.cancelScheduledValues(t);
         amp.gain.setValueAtTime(level, t);
         amp.gain.linearRampToValueAtTime(0, t + CHOKE_RAMP);

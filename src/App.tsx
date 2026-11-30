@@ -1,7 +1,6 @@
 import { ChevronUp, SlidersHorizontal } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AudioEngine, type TransportState } from './audio/AudioEngine';
-import type { DrumKitStatus } from './audio/DrumSampler';
 import { AddTrackModal } from './components/AddTrackModal';
 import { BottomSheet } from './components/BottomSheet';
 import { DrumKitManagerModal } from './components/DrumKitManagerModal';
@@ -123,7 +122,8 @@ export default function App() {
   const [rawCursor, setCursor] = useState<TabCursor>({ barIndex: 0, position: 0, stringIndex: 6 });
   const [pending, setPending] = useState<PendingRhythm>({ duration: 8, dotted: false, tuplet: false });
   const [transport, setTransport] = useState<TransportState>('stopped');
-  const [kitStatus, setKitStatus] = useState<DrumKitStatus>(() => engine.drumKitStatus);
+  // Re-render when a drum sample set finishes loading; the badge then reads the active kit's status.
+  const [, setKitStatusKey] = useState(() => engine.drumKitStatusKey);
   const [loop, setLoop] = useState(false);
   const [metronome, setMetronome] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -162,10 +162,10 @@ export default function App() {
   // ---------------------------------------------------------------- audio engine wiring
   useEffect(() => {
     engine.installAutoResume();
-    setKitStatus(engine.drumKitStatus);
+    setKitStatusKey(engine.drumKitStatusKey);
     return engine.subscribe(() => {
       setTransport(engine.transportState);
-      setKitStatus(engine.drumKitStatus);
+      setKitStatusKey(engine.drumKitStatusKey);
     });
   }, [engine]);
   useEffect(() => engine.setSong(song), [engine, song]);
@@ -861,7 +861,7 @@ export default function App() {
               onSelectBar={(barIndex) => setCursor((c) => ({ ...c, barIndex, position: 0 }))}
               onChangeHits={changeDrumHits}
               onAudition={auditionDrum}
-              kitStatus={kitStatus}
+              kitStatus={engine.drumKitStatusFor(activeTrack)}
               onKitChange={selectDrumKit}
               customKits={customDrumKits.kits}
               onManageKits={() => {

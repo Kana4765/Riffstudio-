@@ -351,7 +351,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                 >
                   <span className="max-w-[12rem] truncate text-sm font-semibold text-zinc-100">{k.name}</span>
                   <span className="text-[11px] text-mist-400">
-                    {k.pieces.length}/10 custom · {k.baseKit === 'rock' ? 'Rock' : 'Acoustic'} fallback
+                    {k.pieces.length}/10 custom · {builtInKitLabel(k.baseKit)} fallback
                   </span>
                 </button>
               ))}

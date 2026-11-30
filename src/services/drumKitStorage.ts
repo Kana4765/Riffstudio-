@@ -1,4 +1,4 @@
-import type { BuiltInDrumKitId } from '../types/song';
+import { toBuiltInKit, type BuiltInDrumKitId } from '../types/song';
 import { openTextFile, safeFileName, saveTextFile } from './fileService';
 import { uid } from '../utils/timing';
 
@@ -129,9 +129,6 @@ export function onDrumKitsChanged(listener: Listener): () => void {
 
 // --------------------------------------------------------------------------------------- CRUD
 
-function isBaseKit(v: unknown): v is BuiltInDrumKitId {
-  return v === 'rock' || v === 'acoustic';
-}
 
 export function summarizeKit(kit: CustomDrumKit): CustomKitSummary {
   return {
@@ -156,7 +153,7 @@ export function summarizeKit(kit: CustomDrumKit): CustomKitSummary {
 export async function listDrumKits(): Promise<CustomDrumKit[]> {
   const all = await withStore<CustomDrumKit[]>('readonly', (s) => s.getAll() as IDBRequest<CustomDrumKit[]>);
   return all
-    .map((k) => ({ ...k, updatedAt: k.updatedAt ?? k.createdAt, baseKit: isBaseKit(k.baseKit) ? k.baseKit : 'rock' }))
+    .map((k) => ({ ...k, updatedAt: k.updatedAt ?? k.createdAt, baseKit: toBuiltInKit(k.baseKit) }))
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }) || a.createdAt - b.createdAt);
 }
 
@@ -288,7 +285,7 @@ export function kitFromPortableJson(text: string): CustomDrumKit {
   return {
     id: uid('kit'),
     name: (typeof p.name === 'string' && p.name.trim() ? p.name : 'Imported Kit').slice(0, 60),
-    baseKit: isBaseKit(p.baseKit) ? p.baseKit : 'rock',
+    baseKit: toBuiltInKit(p.baseKit),
     createdAt: typeof p.createdAt === 'number' ? p.createdAt : now,
     updatedAt: now,
     samples,

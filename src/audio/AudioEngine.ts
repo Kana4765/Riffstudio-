@@ -1,6 +1,6 @@
 import {
   PPQ,
-  isBuiltInKit,
+  type BuiltInDrumKitId,
   isDrumTrack,
   type DrumKitId,
   type DrumTrack,
@@ -12,6 +12,7 @@ import {
 import { barTicks, beatTicks, getBarTempo, harmonicPitch, layoutBar, notePitch, tieExtensions } from '../utils/timing';
 import { GuitarFxChain } from './GuitarFxChain';
 import { drumSampler, type DrumKitStatus } from './DrumSampler';
+import { ElectroKit } from './ElectroKit';
 import { DrumBus, SynthKit, calibrateFeedbackLoop, type StringInstrument, type VoiceHandle } from './Synthesizers';
 
 /** Scheduler wake-up interval (ms). */
@@ -102,11 +103,12 @@ class TrackChannel {
     }
     if (this.drums && isDrumTrack(track)) {
       const kit = track.kit ?? 'rock';
-      const base = isBuiltInKit(kit) ? kit : drumSampler.customKitState(kit) ? drumSampler.baseKitOf(kit) : (track.kitBase ?? 'rock');
+      const base = drumSampler.baseKitOf(kit, track.kitBase);
       const key = `${kit}:${base}`;
       if (key !== this.kitKey) {
         this.kitKey = key;
         this.drums.setCharacter(base);
+        void drumSampler.ensureKit(kit, track.kitBase);
       }
     }
     if (this.fx && !isDrumTrack(track)) {
@@ -177,6 +179,7 @@ export class AudioEngine {
   private limiter: DynamicsCompressorNode | null = null;
   private clickBus: GainNode | null = null;
   private kit: SynthKit | null = null;
+  private electro: ElectroKit | null = null;
   private calibration: Promise<void> | null = null;
 
   private song: Song | null = null;
@@ -235,6 +238,7 @@ export class AudioEngine {
     this.clickBus = clickBus;
     const kit = new SynthKit(ctx);
     this.kit = kit;
+    this.electro = null;
     this.calibration = calibrateFeedbackLoop(ctx.sampleRate).then((c) => kit.setLoopCalibration(c));
     if (this.song) this.syncChannels(this.song, true);
     return ctx;
@@ -272,6 +276,16 @@ export class AudioEngine {
   /** Loading state of the bundled recorded drum kit. */
   get drumKitStatus(): DrumKitStatus {
     return drumSampler.kitStatus;
+  }
+
+  /** Changes whenever a drum sample set finishes loading. */
+  get drumKitStatusKey(): string {
+    return drumSampler.statusKey;
+  }
+
+  /** What a drum track's kit will play (recorded set, fallback set or drum machine). */
+  drumKitStatusFor(track: DrumTrack): DrumKitStatus {
+    return drumSampler.statusFor(track.kit ?? 'rock', track.kitBase);
   }
 
   get limiterReduction(): number {
@@ -440,8 +454,8 @@ export class AudioEngine {
   async play(fromBar: number): Promise<void> {
     if (!this.song || this.state === 'playing') return;
     await this.resume();
-    if (drumSampler.kitStatus.state === 'loading') await drumSampler.load();
     await drumSampler.whenCustomKitsReady();
+    await Promise.all((this.song?.tracks ?? []).filter(isDrumTrack).map((t) => drumSampler.ensureKit(t.kit ?? 'rock', t.kitBase)));
     // Another play() may have started while we awaited (read via the getter: the state can change across awaits).
     if (this.transportState === 'playing') return;
     const ctx = this.ctx;
@@ -589,7 +603,9 @@ export class AudioEngine {
         this.openHats.delete(key);
       }
       if (!channel.drums) return;
-      const voice = this.triggerDrum(channel.drums, isDrumTrack(track) ? (track.kit ?? 'rock') : 'rock', ev.midiNote, ev.velocity, time);
+      const voice = isDrumTrack(track)
+        ? this.triggerDrum(channel.drums, track.kit ?? 'rock', track.kitBase, ev.midiNote, ev.velocity, time)
+        : this.triggerDrum(channel.drums, 'rock', undefined, ev.midiNote, ev.velocity, time);
       if (ev.midiNote === 46) this.openHats.set(key, voice);
       this.track_(voice);
       return;
@@ -619,13 +635,28 @@ export class AudioEngine {
     this.track_(voice);
   }
 
-  /** Recorded sample when available (DrumSampler -> DrumBus), procedural synth otherwise. */
-  private triggerDrum(bus: DrumBus, kitId: DrumKitId, midiNote: number, velocity: number, time: number): VoiceHandle {
+  /**
+   * Recorded sample when available (DrumSampler -> DrumBus). Otherwise the Electro drum machine for electro-based
+   * kits, and the procedural acoustic synth for the rest.
+   */
+  private triggerDrum(
+    bus: DrumBus,
+    kitId: DrumKitId,
+    kitBase: BuiltInDrumKitId | undefined,
+    midiNote: number,
+    velocity: number,
+    time: number,
+  ): VoiceHandle {
     const kit = this.kit;
-    if (!kit) throw new Error('Audio engine not initialised');
     const ctx = this.ctx;
-    const sampled = ctx ? drumSampler.play(ctx, bus.out, midiNote, velocity, time, kitId) : null;
-    return sampled ?? kit.playDrum(bus.out, midiNote, velocity, time);
+    if (!kit || !ctx) throw new Error('Audio engine not initialised');
+    const sampled = drumSampler.play(ctx, bus.out, midiNote, velocity, time, kitId, kitBase);
+    if (sampled) return sampled;
+    if (drumSampler.baseKitOf(kitId, kitBase) === 'electro') {
+      this.electro ??= new ElectroKit(ctx);
+      return this.electro.playDrum(bus.out, midiNote, velocity, time);
+    }
+    return kit.playDrum(bus.out, midiNote, velocity, time);
   }
 
   private playPitched(
@@ -736,8 +767,8 @@ export class AudioEngine {
   async auditionDrum(track: DrumTrack, midiNote: number, velocity = 110, kitOverride?: DrumKitId): Promise<void> {
     const prep = await this.prepareAudition(track);
     if (!prep || !this.kit || !prep.channel.drums) return;
-    if (drumSampler.kitStatus.state === 'loading') await drumSampler.load();
     await drumSampler.whenCustomKitsReady();
+    await drumSampler.ensureKit(kitOverride ?? track.kit ?? 'rock', track.kitBase);
     const t = prep.ctx.currentTime + 0.005;
     const key = `${track.id}:audition`;
     // Same hi-hat choke group as playback: a closed (or new open) hat cuts a ringing open hat.
@@ -745,7 +776,7 @@ export class AudioEngine {
       this.openHats.get(key)?.release(t);
       this.openHats.delete(key);
     }
-    const voice = this.triggerDrum(prep.channel.drums, kitOverride ?? track.kit ?? 'rock', midiNote, velocity, t);
+    const voice = this.triggerDrum(prep.channel.drums, kitOverride ?? track.kit ?? 'rock', track.kitBase, midiNote, velocity, t);
     if (midiNote === 46) this.openHats.set(key, voice);
   }
 

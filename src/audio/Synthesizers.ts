@@ -1,3 +1,4 @@
+import type { BuiltInDrumKitId } from '../types/song';
 import { midiToFrequency } from '../utils/timing';
 
 /** A scheduled sound that can be choked/released early. */
@@ -109,7 +110,7 @@ function disconnectAll(nodes: AudioNode[]): void {
 }
 
 /** Collects nodes created for one voice and tears them down after the voice has fully finished. */
-function scheduleCleanup(ctx: BaseAudioContext, nodes: AudioNode[], endTime: number): void {
+export function scheduleCleanup(ctx: BaseAudioContext, nodes: AudioNode[], endTime: number): void {
   const delayMs = Math.max(0, (endTime - ctx.currentTime + 0.25) * 1000);
   globalThis.setTimeout(() => disconnectAll(nodes), delayMs);
 }
@@ -717,6 +718,7 @@ export class DrumBus {
   private readonly driveGain: GainNode;
   private readonly makeupGain: GainNode;
   private readonly roomGain: GainNode;
+  private readonly glue: DynamicsCompressorNode;
 
   constructor(ctx: BaseAudioContext) {
     this.ctx = ctx;
@@ -761,23 +763,28 @@ export class DrumBus {
     this.driveGain = drive;
     this.makeupGain = makeup;
     this.roomGain = roomReturn;
+    this.glue = glue;
   }
 
   /**
-   * Bus character. 'rock' drives the console saturation harder and opens up the room; 'acoustic' is cleaner.
+   * Bus character per built-in kit: console drive, glue compression, makeup and room return.
    * Applied with a short glide so switching kits while playing doesn't click.
    */
-  setCharacter(character: 'rock' | 'acoustic' | 'synth'): void {
-    const presets = {
-      rock: { drive: 1.0, makeup: 1.0, room: 0.75 },
-      acoustic: { drive: 0.6, makeup: 1.2, room: 0.45 },
-      synth: { drive: 0.7, makeup: 1.15, room: 0.55 },
-    } as const;
-    const p = presets[character];
+  setCharacter(character: BuiltInDrumKitId): void {
+    const presets: Record<BuiltInDrumKitId, { drive: number; makeup: number; room: number; threshold: number; ratio: number }> = {
+      rock: { drive: 1.0, makeup: 1.0, room: 0.75, threshold: -16, ratio: 4 },
+      metal: { drive: 1.3, makeup: 1.0, room: 0.35, threshold: -22, ratio: 6 },
+      jazz: { drive: 0.45, makeup: 1.3, room: 0.8, threshold: -8, ratio: 2 },
+      pop: { drive: 0.7, makeup: 1.15, room: 0.5, threshold: -18, ratio: 4 },
+      electro: { drive: 0.9, makeup: 1.05, room: 0.35, threshold: -14, ratio: 3 },
+    };
+    const p = presets[character] ?? presets.rock;
     const t = this.ctx.currentTime;
     this.driveGain.gain.setTargetAtTime(p.drive, t, 0.02);
     this.makeupGain.gain.setTargetAtTime(p.makeup, t, 0.02);
     this.roomGain.gain.setTargetAtTime(p.room, t, 0.02);
+    this.glue.threshold.setTargetAtTime(p.threshold, t, 0.02);
+    this.glue.ratio.setTargetAtTime(p.ratio, t, 0.02);
   }
 
   get out(): DrumOutput {
