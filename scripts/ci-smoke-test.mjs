@@ -104,7 +104,8 @@ if (ok && mode === 'fixed' && existsSync('gp-samples')) {
     try {
       await page.getByRole('button', { name: 'Home' }).click();
       const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /Open song or Guitar Pro file/ }).click()]);
-      await chooser.setFiles(sample);
+      // Pass it the way Android's picker does: a content id with no file extension.
+      await chooser.setFiles({ name: 'msf:1000012345', mimeType: 'application/octet-stream', buffer: readFileSync(sample) });
       await page.waitForFunction(() => document.body.innerText.includes('Imported'), null, { timeout: 15_000 });
       const toast = await page.locator('[role=status]').innerText();
       await page.waitForFunction(() => !!document.querySelector('.at-surface svg') && !document.body.innerText.includes('Rendering'), null, { timeout: 30_000 });

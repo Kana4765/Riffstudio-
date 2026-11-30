@@ -43,6 +43,22 @@ export function isGuitarProFileName(name: string): boolean {
   return (GUITAR_PRO_EXTENSIONS as readonly string[]).includes(ext);
 }
 
+/**
+ * True when the bytes are a RiffForge JSON project rather than a Guitar Pro / MusicXML file.
+ * The content decides, not the name: Android's file picker returns content:// URIs whose
+ * last segment (e.g. "msf:1000012345") has no extension at all.
+ */
+export function looksLikeJsonProject(bytes: Uint8Array): boolean {
+  let i = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0; // UTF-8 BOM
+  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0a || bytes[i] === 0x0d)) i += 1;
+  return bytes[i] === 0x7b; // '{'
+}
+
+/** A song title from a file name, or a neutral one when the name is an Android content id. */
+function titleFromFileName(fileName: string): string {
+  return isGuitarProFileName(fileName) ? fileName.replace(/\.[^.]+$/, '') : 'Imported song';
+}
+
 export interface GpImportReport {
   title: string;
   tracks: number;
@@ -360,9 +376,9 @@ export function importGuitarPro(bytes: Uint8Array, fileName: string): { song: So
     score = alphaTab.importer.ScoreLoader.loadScoreFromBytes(bytes, settings());
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Couldn't read "${fileName}" as a Guitar Pro file (${msg.slice(0, 120)})`);
+    throw new Error(`Couldn't read this file as a Guitar Pro or MusicXML file (${msg.slice(0, 120)})`);
   }
-  if (score.masterBars.length === 0 || score.tracks.length === 0) throw new Error(`"${fileName}" has no tracks or bars`);
+  if (score.masterBars.length === 0 || score.tracks.length === 0) throw new Error('This Guitar Pro file has no tracks or bars');
 
   const order = unrollRepeats(score.masterBars);
   const bars: Bar[] = order.map((mbIndex, index) => {
@@ -395,7 +411,7 @@ export function importGuitarPro(bytes: Uint8Array, fileName: string): { song: So
     return importPitchedTrack(t, order, i, counters);
   });
 
-  const title = score.title.trim() || fileName.replace(/\.[^.]+$/, '');
+  const title = score.title.trim() || titleFromFileName(fileName);
   const song: Song = { id: uid('song'), title, artist: score.artist.trim(), bpm: firstBpm, bars, tracks };
   return {
     song,

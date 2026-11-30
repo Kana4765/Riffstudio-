@@ -11,7 +11,7 @@ import { createDemoSong } from '../src/data/demoSong';
 import { TEMPLATES, createBlankProject, createTemplate } from '../src/data/templates';
 import { isDrumTrack, isPitchedTrack, type Song } from '../src/types/song';
 import { generateAlphaTex } from '../src/utils/alphaTexGenerator';
-import { describeImport, exportGuitarPro, importGuitarPro, unrollRepeats } from '../src/utils/guitarPro';
+import { describeImport, exportGuitarPro, importGuitarPro, looksLikeJsonProject, unrollRepeats } from '../src/utils/guitarPro';
 import { normalizeSong } from '../src/utils/songOps';
 import { getBarTempo, layoutBar } from '../src/utils/timing';
 
@@ -113,6 +113,16 @@ try {
   files = readdirSync(dir).filter((f) => /\.(gp|gpx|gp5|gp4|gp3)$/i.test(f));
 } catch {
   files = [];
+}
+// Android's picker hands back names like "msf:1000012345": the format must come from the content.
+{
+  const demo = createDemoSong();
+  const gpBytes = exportGuitarPro(demo);
+  check(!looksLikeJsonProject(gpBytes), 'a .gp file is not mistaken for a JSON project');
+  const json = new TextEncoder().encode('\uFEFF\n  ' + JSON.stringify(demo));
+  check(looksLikeJsonProject(json), 'a JSON project (with BOM and whitespace) is recognised');
+  const { song } = importGuitarPro(gpBytes, 'msf:1000012345');
+  check(song.tracks.length === demo.tracks.length && song.bars.length === demo.bars.length, 'a .gp file with no extension in its name imports');
 }
 check(files.length >= 10, `${files.length} real Guitar Pro sample files downloaded`);
 for (const f of files) {

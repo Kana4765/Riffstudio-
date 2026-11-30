@@ -44,7 +44,7 @@ import {
   type TimeSigNumerator,
   type Track,
 } from './types/song';
-import { GUITAR_PRO_EXTENSIONS, describeImport, exportGuitarPro, importGuitarPro, isGuitarProFileName } from './utils/guitarPro';
+import { GUITAR_PRO_EXTENSIONS, describeImport, exportGuitarPro, importGuitarPro, looksLikeJsonProject } from './utils/guitarPro';
 import { exportSongToMidi } from './utils/midiExport';
 import {
   addBarAfter,
@@ -417,7 +417,8 @@ export default function App() {
     try {
       const file = await openFile({ name: 'RiffForge song or Guitar Pro file', extensions: ['json', ...GUITAR_PRO_EXTENSIONS] });
       if (!file) return;
-      if (isGuitarProFileName(file.name)) {
+      // Sniff the content: on Android the picked file's name has no extension.
+      if (!looksLikeJsonProject(file.bytes)) {
         const { song: imported, report } = importGuitarPro(file.bytes, file.name);
         openProject(normalizeSong(imported));
         notify(`Imported “${report.title}”: ${describeImport(report)}`);
@@ -425,7 +426,7 @@ export default function App() {
       }
       const loaded: Song = normalizeSong(JSON.parse(new TextDecoder().decode(file.bytes)));
       openProject(loaded);
-      notify(`Loaded ${file.name}`);
+      notify(`Loaded “${loaded.title}”`);
     } catch (e) {
       notify(`Load failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
