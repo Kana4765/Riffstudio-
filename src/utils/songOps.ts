@@ -39,12 +39,14 @@ export interface NewTrackOptions {
   color: string;
   tuningPreset: string;
   fxPreset: FxPresetName;
+  /** Drum tracks: built-in kit id (default 'rock'). */
+  kit?: string;
 }
 
 export function createTrack(opts: NewTrackOptions): Track {
   const base = { id: uid('trk'), name: opts.name, color: opts.color, volume: 0.8, pan: 0, muted: false, solo: false };
   if (opts.instrumentType === 'drums') {
-    const drum: DrumTrack = { ...base, instrumentType: 'drums', kit: 'rock', hits: [] };
+    const drum: DrumTrack = { ...base, instrumentType: 'drums', kit: opts.kit && isBuiltInKit(opts.kit) ? opts.kit : 'rock', hits: [] };
     return drum;
   }
   const preset =

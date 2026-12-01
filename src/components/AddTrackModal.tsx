@@ -1,15 +1,11 @@
-import { X } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import {
-  FX_PRESET_NAMES,
-  INSTRUMENT_OPTIONS,
-  TRACK_COLORS,
-  tuningPresetsFor,
-  type FxPresetName,
-} from '../constants/presets';
-import type { InstrumentType } from '../types/song';
+import { DRUM_KITS } from '../audio/DrumSampler';
+import { FX_PRESET_NAMES, INSTRUMENT_OPTIONS, TRACK_COLORS, tuningPresetsFor, type FxPresetName } from '../constants/presets';
+import type { BuiltInDrumKitId, InstrumentType } from '../types/song';
 import type { NewTrackOptions } from '../utils/songOps';
-import { cx } from './ui';
+import { InstrumentIcon, INSTRUMENT_LABELS } from './studio/trackInfo';
+import { Button, Dialog, FieldLabel, cx, inputClass, selectClass } from './ui';
 
 interface AddTrackModalProps {
   open: boolean;
@@ -18,12 +14,22 @@ interface AddTrackModalProps {
   onCreate: (opts: NewTrackOptions) => void;
 }
 
+const INSTRUMENT_BLURBS: Record<InstrumentType, string> = {
+  'electric-guitar': 'Tab + drive pedals',
+  'acoustic-guitar': 'Tab, clean tone',
+  bass: '4 or 5 strings',
+  synth: 'Keys played from tab',
+  drums: 'Step grid, 5 kits',
+};
+
+/** GarageBand-style "choose an instrument" dialog, then name, colour, tuning and tone (or kit). */
 export function AddTrackModal({ open, existingCount, onCancel, onCreate }: AddTrackModalProps) {
   const [instrumentType, setInstrumentType] = useState<InstrumentType>('electric-guitar');
   const [name, setName] = useState('');
   const [color, setColor] = useState(TRACK_COLORS[0]);
   const [tuningPreset, setTuningPreset] = useState('6-Str Standard E');
   const [fxPreset, setFxPreset] = useState<FxPresetName>('Crunch Rock');
+  const [kit, setKit] = useState<BuiltInDrumKitId>('rock');
 
   const option = INSTRUMENT_OPTIONS.find((o) => o.type === instrumentType) ?? INSTRUMENT_OPTIONS[0];
   const tunings = useMemo(() => (instrumentType === 'drums' ? [] : tuningPresetsFor(instrumentType)), [instrumentType]);
@@ -41,148 +47,134 @@ export function AddTrackModal({ open, existingCount, onCancel, onCreate }: AddTr
     setFxPreset(opt.defaultPreset);
   }, [instrumentType]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCancel();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onCancel]);
-
-  if (!open) return null;
-
-  const submit = () => {
+  const defaultName = `${INSTRUMENT_LABELS[instrumentType]} ${existingCount + 1}`;
+  const submit = () =>
     onCreate({
       instrumentType,
-      name: name.trim() || `${option.label} ${existingCount + 1}`,
+      name: name.trim() || defaultName,
       color,
       tuningPreset,
       fxPreset,
+      kit,
     });
-  };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4"
-      onClick={onCancel}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Add track"
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => e.stopPropagation()}
-        className="w-full max-w-lg rounded-t-2xl border border-ink-600 bg-ink-900 p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-2xl sm:rounded-2xl sm:pb-4"
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-base font-bold text-zinc-100">Add Track</h2>
-          <button type="button" aria-label="Close" onClick={onCancel} className="rounded-lg p-1 text-mist-400 hover:bg-ink-700">
-            <X size={18} />
-          </button>
+    <Dialog
+      open={open}
+      title="Add a track"
+      onClose={onCancel}
+      width="lg"
+      testId="add-track-dialog"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button size="lg" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button size="lg" variant="primary" onClick={submit} testId="add-track-confirm">
+            Add {INSTRUMENT_LABELS[instrumentType].toLowerCase()}
+          </Button>
         </div>
-
-        <div className="mb-3">
-          <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Instrument</div>
-          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-            {INSTRUMENT_OPTIONS.map((o) => (
+      }
+    >
+      <div className="flex flex-col gap-5">
+        <div role="radiogroup" aria-label="Instrument" className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+          {INSTRUMENT_OPTIONS.map((o) => {
+            const selected = o.type === instrumentType;
+            return (
               <button
                 key={o.type}
                 type="button"
+                role="radio"
+                aria-checked={selected}
                 onClick={() => setInstrumentType(o.type)}
                 className={cx(
-                  'rounded-lg border px-2 py-2 text-sm font-medium',
-                  o.type === instrumentType
-                    ? 'border-orange-400 bg-orange-500/15 text-orange-200'
-                    : 'border-ink-600 bg-ink-800 text-zinc-300 hover:bg-ink-700',
+                  'relative flex flex-col items-start gap-2 rounded-xl p-3 text-left transition-colors',
+                  selected ? 'bg-ink-800 ring-2 ring-brand-500' : 'bg-ink-900 ring-1 ring-ink-700 hover:bg-ink-800',
                 )}
               >
-                {o.label}
+                <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: `${o.defaultColor}26`, color: o.defaultColor }}>
+                  <InstrumentIcon type={o.type} size={18} />
+                </span>
+                <span>
+                  <span className="block text-sm font-semibold text-zinc-50">{INSTRUMENT_LABELS[o.type]}</span>
+                  <span className="block text-xs text-mist-400">{INSTRUMENT_BLURBS[o.type]}</span>
+                </span>
+                {selected && <Check size={16} className="absolute top-3 right-3 text-brand-400" />}
               </button>
-            ))}
-          </div>
+            );
+          })}
         </div>
 
-        <label className="mb-3 block">
-          <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Track name</span>
-          <input
-            autoFocus
-            value={name}
-            placeholder={`${option.label} ${existingCount + 1}`}
-            onChange={(e) => setName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submit();
-            }}
-            className="w-full rounded-lg border border-ink-600 bg-ink-950 px-3 py-2 text-sm text-zinc-100 outline-none focus:border-sky-500"
-          />
-        </label>
-
-        <div className="mb-3">
-          <div className="mb-1.5 text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Accent color</div>
-          <div className="flex flex-wrap gap-2">
-            {TRACK_COLORS.map((c) => (
-              <button
-                key={c}
-                type="button"
-                aria-label={`Color ${c}`}
-                onClick={() => setColor(c)}
-                className={cx('h-7 w-7 rounded-full border-2', c === color ? 'border-white' : 'border-transparent')}
-                style={{ backgroundColor: c }}
-              />
-            ))}
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div>
+            <FieldLabel htmlFor="track-name">Name</FieldLabel>
+            <input
+              id="track-name"
+              value={name}
+              placeholder={defaultName}
+              maxLength={80}
+              onChange={(e) => setName(e.target.value)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') submit();
+              }}
+              className={inputClass}
+            />
           </div>
-        </div>
-
-        {instrumentType !== 'drums' && (
-          <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="block">
-              <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Tuning</span>
-              <select
-                value={tuningPreset}
-                onChange={(e) => setTuningPreset(e.target.value)}
-                className="w-full rounded-lg border border-ink-600 bg-ink-950 px-2 py-2 text-sm text-zinc-100 outline-none"
-              >
-                {tunings.map((t) => (
-                  <option key={t.name} value={t.name}>
-                    {t.name}
+          <div>
+            <FieldLabel>Colour</FieldLabel>
+            <div className="flex h-11 flex-wrap items-center gap-2">
+              {TRACK_COLORS.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  aria-label={`Colour ${c}`}
+                  aria-pressed={c === color}
+                  onClick={() => setColor(c)}
+                  className={cx('h-7 w-7 rounded-full ring-offset-2 ring-offset-ink-850', c === color ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
+                  style={{ backgroundColor: c }}
+                />
+              ))}
+            </div>
+          </div>
+          {instrumentType === 'drums' ? (
+            <div className="sm:col-span-2">
+              <FieldLabel htmlFor="track-kit">Kit</FieldLabel>
+              <select id="track-kit" value={kit} onChange={(e) => setKit(e.target.value as BuiltInDrumKitId)} className={cx(selectClass, 'h-11 w-full')}>
+                {DRUM_KITS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label} — {k.description}
                   </option>
                 ))}
               </select>
-            </label>
-            <label className="block">
-              <span className="mb-1.5 block text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Tone preset</span>
-              <select
-                value={fxPreset}
-                onChange={(e) => setFxPreset(e.target.value as FxPresetName)}
-                className="w-full rounded-lg border border-ink-600 bg-ink-950 px-2 py-2 text-sm text-zinc-100 outline-none"
-              >
-                {FX_PRESET_NAMES.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-            </label>
-          </div>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-lg border border-ink-600 px-4 py-2 text-sm text-zinc-300 hover:bg-ink-700"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            className="rounded-lg bg-orange-500 px-4 py-2 text-sm font-semibold text-ink-950 hover:bg-orange-400"
-          >
-            Add Track
-          </button>
+            </div>
+          ) : (
+            <>
+              <div>
+                <FieldLabel htmlFor="track-tuning">Tuning</FieldLabel>
+                <select id="track-tuning" value={tuningPreset} onChange={(e) => setTuningPreset(e.target.value)} className={cx(selectClass, 'h-11 w-full')}>
+                  {tunings.map((t) => (
+                    <option key={t.name} value={t.name}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="track-tone">Tone</FieldLabel>
+                <select id="track-tone" value={fxPreset} onChange={(e) => setFxPreset(e.target.value as FxPresetName)} className={cx(selectClass, 'h-11 w-full')}>
+                  {FX_PRESET_NAMES.map((p) => (
+                    <option key={p} value={p}>
+                      {p}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
         </div>
+        <p className="text-xs text-mist-400">{option.label} tracks start empty. Select a bar in the new track to start writing.</p>
       </div>
-    </div>
+    </Dialog>
   );
 }

@@ -1,0 +1,307 @@
+import { ChevronDown, ChevronLeft, Clock, Plus, Repeat, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { TRACK_COLORS } from '../../constants/presets';
+import { MAX_BPM, MIN_BPM, clampBpm, type Bar, type TimeSigDenominator, type TimeSigNumerator } from '../../types/song';
+import { Button, Dialog, FieldLabel, Kbd, MenuList, Popover, Segmented, cx, inputClass } from '../ui';
+import { TimeSignaturePanel } from './Transport';
+
+// ------------------------------------------------------------------------------------------------ bar menu
+
+interface BarMenuProps {
+  bar: Bar;
+  barCount: number;
+  loop: boolean;
+  onInsertAfter: () => void;
+  onDelete: () => void;
+  onTimeSignature: (numerator: number, denominator: number) => void;
+  onToggleLoop: () => void;
+  size?: 'sm' | 'md' | 'lg';
+}
+
+/** "Bar N ▾": insert / delete bar, time signature, loop. Shared by the tracks view and both editors. */
+export function BarMenu({ bar, barCount, loop, onInsertAfter, onDelete, onTimeSignature, onToggleLoop, size = 'sm' }: BarMenuProps) {
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState<'menu' | 'sig'>('menu');
+  const ref = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    setPage('menu');
+  }, []);
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        onClick={() => (open ? close() : setOpen(true))}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        data-testid="bar-menu"
+        className={cx(
+          'flex shrink-0 items-center gap-1.5 rounded-lg bg-ink-800 pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset ring-ink-700 hover:bg-ink-750',
+          size === 'lg' ? 'h-11' : size === 'md' ? 'h-9' : 'h-8',
+        )}
+      >
+        Bar {bar.index + 1}
+        <span className="font-mono text-xs text-mist-400">
+          {bar.numerator}/{bar.denominator}
+        </span>
+        <ChevronDown size={14} className="text-mist-400" />
+      </button>
+      <Popover open={open} anchorRef={ref} onClose={close} title={`Bar ${bar.index + 1}`} align="end" width={290}>
+        {page === 'menu' ? (
+          <MenuList
+            onDone={() => undefined}
+            items={[
+              { label: 'Insert bar after', icon: Plus, onSelect: () => (onInsertAfter(), close()), testId: 'bar-insert' },
+              { label: `Time signature (${bar.numerator}/${bar.denominator})…`, icon: Clock, onSelect: () => setPage('sig') },
+              { label: 'Loop this bar', icon: Repeat, checked: loop, onSelect: () => (onToggleLoop(), close()) },
+              { separator: true },
+              {
+                label: barCount <= 1 ? 'Clear bar' : 'Delete bar',
+                icon: Trash2,
+                danger: true,
+                onSelect: () => (onDelete(), close()),
+                testId: 'bar-delete',
+              },
+            ]}
+          />
+        ) : (
+          <div>
+            <button type="button" onClick={() => setPage('menu')} className="flex h-9 items-center gap-1 rounded-lg px-2 text-sm text-mist-300 hover:bg-ink-750">
+              <ChevronLeft size={16} /> Bar {bar.index + 1}
+            </button>
+            <TimeSignaturePanel numerator={bar.numerator} denominator={bar.denominator} barNumber={bar.index + 1} onChange={onTimeSignature} />
+          </div>
+        )}
+      </Popover>
+    </>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ rename / colour
+
+interface RenameDialogProps {
+  open: boolean;
+  title: string;
+  label: string;
+  initial: string;
+  onClose: () => void;
+  onSubmit: (value: string) => void;
+}
+
+export function RenameDialog({ open, title, label, initial, onClose, onSubmit }: RenameDialogProps) {
+  const [value, setValue] = useState(initial);
+  useEffect(() => {
+    if (open) setValue(initial);
+  }, [open, initial]);
+  const submit = () => {
+    const v = value.trim();
+    if (v) onSubmit(v);
+    onClose();
+  };
+  return (
+    <Dialog
+      open={open}
+      title={title}
+      onClose={onClose}
+      width="sm"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} size="lg">
+            Cancel
+          </Button>
+          <Button variant="primary" size="lg" onClick={submit} disabled={!value.trim()}>
+            Save
+          </Button>
+        </div>
+      }
+    >
+      <FieldLabel htmlFor="rename-input">{label}</FieldLabel>
+      <input
+        id="rename-input"
+        autoFocus
+        value={value}
+        maxLength={80}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') submit();
+        }}
+        onFocus={(e) => e.target.select()}
+        className={inputClass}
+      />
+    </Dialog>
+  );
+}
+
+interface ColorDialogProps {
+  open: boolean;
+  trackName: string;
+  value: string;
+  onClose: () => void;
+  onSelect: (color: string) => void;
+}
+
+export function ColorDialog({ open, trackName, value, onClose, onSelect }: ColorDialogProps) {
+  return (
+    <Dialog open={open} title={`Colour · ${trackName}`} onClose={onClose} width="sm">
+      <div className="grid grid-cols-5 gap-3 py-1">
+        {TRACK_COLORS.map((c) => (
+          <button
+            key={c}
+            type="button"
+            aria-label={`Colour ${c}`}
+            aria-pressed={c === value}
+            onClick={() => {
+              onSelect(c);
+              onClose();
+            }}
+            className={cx('aspect-square w-full rounded-xl ring-offset-2 ring-offset-ink-850', c === value ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
+            style={{ backgroundColor: c }}
+          />
+        ))}
+      </div>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ shortcuts
+
+const SHORTCUTS: [string, string[]][] = [
+  ['Play / pause', ['Space']],
+  ['Go to start', ['Home']],
+  ['Loop selected bar', ['C']],
+  ['Metronome', ['K']],
+  ['Undo', ['Ctrl', 'Z']],
+  ['Redo', ['Ctrl', 'Y']],
+  ['Save project file', ['Ctrl', 'S']],
+  ['Move cursor', ['←', '→', '↑', '↓']],
+  ['Enter fret (two digits for 10–24)', ['0', '…', '9']],
+  ['Longer / shorter note', ['+', '−']],
+  ['Dotted / triplet', ['.', 'T']],
+  ['Rest', ['R']],
+  ['Palm mute · hammer-on · bend', ['M', 'H', 'B']],
+  ['Slide · harmonic · tie', ['S', 'N', 'L']],
+  ['Insert beat', ['Enter']],
+  ['Delete note / beat', ['Del']],
+  ['Show this list', ['?']],
+];
+
+export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  return (
+    <Dialog open={open} title="Keyboard shortcuts" onClose={onClose} width="md">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-2.5 text-sm">
+        {SHORTCUTS.map(([name, keys]) => (
+          <div key={name} className="contents">
+            <dt className="text-mist-300">{name}</dt>
+            <dd className="flex items-center justify-end gap-1">
+              {keys.map((k) => (
+                <Kbd key={k}>{k}</Kbd>
+              ))}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </Dialog>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ new project
+
+export interface NewProjectValues {
+  title: string;
+  bpm: number;
+  numerator: TimeSigNumerator;
+  denominator: TimeSigDenominator;
+}
+
+const METERS: readonly [number, number][] = [
+  [4, 4],
+  [3, 4],
+  [6, 8],
+  [5, 4],
+  [7, 8],
+];
+
+export function NewProjectDialog({ open, onClose, onCreate }: { open: boolean; onClose: () => void; onCreate: (v: NewProjectValues) => void }) {
+  const [title, setTitle] = useState('');
+  const [bpm, setBpm] = useState('120');
+  const [meter, setMeter] = useState('4/4');
+  useEffect(() => {
+    if (open) {
+      setTitle('');
+      setBpm('120');
+      setMeter('4/4');
+    }
+  }, [open]);
+  const submit = () => {
+    const [n, d] = meter.split('/').map(Number);
+    const parsed = Number.parseInt(bpm, 10);
+    onCreate({
+      title: title.trim() || 'Untitled song',
+      bpm: clampBpm(Number.isFinite(parsed) ? parsed : 120),
+      numerator: n as TimeSigNumerator,
+      denominator: d as TimeSigDenominator,
+    });
+  };
+  return (
+    <Dialog
+      open={open}
+      title="New empty project"
+      onClose={onClose}
+      width="sm"
+      testId="new-project-dialog"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button onClick={onClose} size="lg">
+            Cancel
+          </Button>
+          <Button variant="primary" size="lg" onClick={submit} testId="create-project">
+            Create project
+          </Button>
+        </div>
+      }
+    >
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <div>
+          <FieldLabel htmlFor="np-title">Song title</FieldLabel>
+          <input id="np-title" autoFocus value={title} placeholder="Untitled song" maxLength={80} onChange={(e) => setTitle(e.target.value)} className={inputClass} />
+        </div>
+        <div>
+          <FieldLabel htmlFor="np-bpm">Tempo (BPM)</FieldLabel>
+          <input
+            id="np-bpm"
+            inputMode="numeric"
+            value={bpm}
+            title={`${MIN_BPM}–${MAX_BPM} BPM`}
+            onChange={(e) => setBpm(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+            onBlur={() => {
+              const parsed = Number.parseInt(bpm, 10);
+              setBpm(String(clampBpm(Number.isFinite(parsed) ? parsed : 120)));
+            }}
+            className={cx(inputClass, 'font-mono')}
+          />
+        </div>
+        <div>
+          <FieldLabel>Time signature</FieldLabel>
+          <Segmented
+            ariaLabel="Time signature"
+            size="lg"
+            fullWidth
+            value={meter}
+            onChange={setMeter}
+            options={METERS.map(([n, d]) => ({ value: `${n}/${d}`, label: `${n}/${d}` }))}
+          />
+        </div>
+        <p className="text-xs text-mist-400">Starts with 8 bars and an electric guitar, a bass and a drum track. You can add or remove tracks later.</p>
+        <button type="submit" className="hidden" />
+      </form>
+    </Dialog>
+  );
+}

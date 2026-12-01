@@ -68,7 +68,9 @@ page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
 let ok = false;
 try {
   await page.goto('http://127.0.0.1:4173/index.html');
-  await page.getByRole('button', { name: /Full Rock\/Metal Band/ }).click();
+  await page.getByTestId('template-full-band').click();
+  // Phones open on the Tracks view; the tablature is in the Editor tab.
+  if (await page.getByTestId('tab-edit').count()) await page.getByTestId('tab-edit').click();
   await page.waitForFunction(
     () => !!document.querySelector('.at-surface svg') && !document.body.innerText.includes('Rendering'),
     null,
@@ -102,17 +104,18 @@ if (ok && mode === 'fixed' && existsSync('gp-samples')) {
   const sample = ['guitarpro8_custom-beaming.gp', 'guitarpro7_serenade.gp'].map((f) => `gp-samples/${f}`).find((f) => existsSync(f));
   if (sample) {
     try {
-      await page.getByRole('button', { name: 'Home' }).click();
-      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByRole('button', { name: /Open song or Guitar Pro file/ }).click()]);
+      await page.getByTestId('nav-projects').click();
+      const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.getByTestId('open-file').click()]);
       // Pass it the way Android's picker does: a content id with no file extension.
       await chooser.setFiles({ name: 'msf:1000012345', mimeType: 'application/octet-stream', buffer: readFileSync(sample) });
       await page.waitForFunction(() => document.body.innerText.includes('Imported'), null, { timeout: 15_000 });
       const toast = await page.locator('[role=status]').innerText();
+      await page.getByTestId('tab-edit').click();
       await page.waitForFunction(() => !!document.querySelector('.at-surface svg') && !document.body.innerText.includes('Rendering'), null, { timeout: 30_000 });
       const frets = await page.evaluate(() => [...document.querySelectorAll('.at-surface svg text')].filter((t) => /^\d{1,2}$/.test((t.textContent ?? '').trim())).length);
       console.log(`[smoke:${mode}] GP import via UI: "${toast}" -> ${frets} fret numbers drawn`);
-      await page.getByRole('button', { name: 'More' }).click();
-      const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Export .gp' }).click()]);
+      await page.getByTestId('more-menu').click();
+      const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('export-gp').click()]);
       const path = await download.path();
       const head = path ? readFileSync(path).subarray(0, 2).toString('latin1') : '';
       console.log(`[smoke:${mode}] GP export via UI: ${download.suggestedFilename()} (${path ? readFileSync(path).length : 0} bytes, zip=${head === 'PK'})`);

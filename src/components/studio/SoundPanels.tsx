@@ -1,0 +1,236 @@
+import { Check, CheckCircle2, Library, Loader2, Play, TriangleAlert, Volume2 } from 'lucide-react';
+import type { ReactNode } from 'react';
+import { DRUM_KITS, builtInKitLabel, type DrumKitStatus } from '../../audio/DrumSampler';
+import { CUSTOM_PRESET, FX_PRESET_NAMES } from '../../constants/presets';
+import type { CustomKitSummary } from '../../services/drumKitStorage';
+import { isBuiltInKit, type BuiltInDrumKitId, type DistortionSettings, type DrumTrack, type FxChainSettings, type OverdriveSettings, type PitchedTrack } from '../../types/song';
+import { Button, Hint, Knob, cx } from '../ui';
+
+// ------------------------------------------------------------------------------------------------ pedalboard
+
+interface PedalboardProps {
+  track: PitchedTrack;
+  onChange: (fx: FxChainSettings, coalesceKey?: string) => void;
+  onPreset: (preset: string) => void;
+  onTest: () => void;
+  compact?: boolean;
+}
+
+function Pedal({
+  name,
+  color,
+  enabled,
+  onToggle,
+  children,
+}: {
+  name: string;
+  color: string;
+  enabled: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <section
+      aria-label={`${name} pedal`}
+      className={cx('flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl ring-1 transition-opacity', enabled ? 'ring-ink-600' : 'ring-ink-700')}
+      style={{ background: `linear-gradient(180deg, ${color}${enabled ? '2e' : '14'} 0%, #191b20 55%)` }}
+    >
+      <header className="flex items-center gap-2 px-4 pt-3">
+        <span
+          className="h-2.5 w-2.5 rounded-full"
+          style={{ backgroundColor: enabled ? '#ff3b3b' : '#3a2626', boxShadow: enabled ? '0 0 10px #ff3b3b' : 'none' }}
+          aria-hidden
+        />
+        <h3 className="text-sm font-bold tracking-wide" style={{ color: enabled ? color : '#9196a1' }}>
+          {name}
+        </h3>
+      </header>
+      <div className="flex flex-1 items-start justify-around gap-2 px-3 py-3">{children}</div>
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-pressed={enabled}
+        title={enabled ? `Bypass ${name}` : `Turn ${name} on`}
+        className="mx-3 mb-3 flex h-11 items-center justify-center gap-2 rounded-xl bg-ink-950/70 text-sm font-semibold ring-1 ring-ink-600 hover:bg-ink-950"
+      >
+        <span className={cx('h-3 w-3 rounded-full ring-2', enabled ? 'bg-zinc-200 ring-zinc-400' : 'bg-ink-700 ring-ink-600')} />
+        <span className={enabled ? 'text-zinc-50' : 'text-mist-400'}>{enabled ? 'On' : 'Bypassed'}</span>
+      </button>
+    </section>
+  );
+}
+
+export function Pedalboard({ track, onChange, onPreset, onTest, compact }: PedalboardProps) {
+  const fx = track.fxChain;
+  const knob = compact ? 56 : 60;
+  const setOd = (patch: Partial<OverdriveSettings>, key?: string) => onChange({ ...fx, preset: CUSTOM_PRESET, overdrive: { ...fx.overdrive, ...patch } }, key);
+  const setDs = (patch: Partial<DistortionSettings>, key?: string) => onChange({ ...fx, preset: CUSTOM_PRESET, distortion: { ...fx.distortion, ...patch } }, key);
+  const k = (p: string) => `fx-${track.id}-${p}`;
+  const isCustom = !FX_PRESET_NAMES.includes(fx.preset as (typeof FX_PRESET_NAMES)[number]);
+  return (
+    <div className="touch-pan flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-ink-950 p-4" data-testid="pedalboard">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <div className="text-xs font-medium text-mist-400">Tone preset</div>
+          <div className="text-sm font-semibold text-zinc-50">{isCustom ? `${fx.preset} (edited)` : fx.preset}</div>
+        </div>
+        <Button icon={Volume2} onClick={onTest} size={compact ? 'lg' : 'md'}>
+          Play test chord
+        </Button>
+      </div>
+      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+        {FX_PRESET_NAMES.map((p) => (
+          <button
+            key={p}
+            type="button"
+            onClick={() => onPreset(p)}
+            aria-pressed={fx.preset === p}
+            className={cx(
+              'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset',
+              fx.preset === p ? 'bg-brand-500 text-ink-950 ring-brand-500' : 'bg-ink-800 text-zinc-200 ring-ink-700 hover:bg-ink-750',
+            )}
+          >
+            {fx.preset === p && <Check size={14} />}
+            {p}
+          </button>
+        ))}
+      </div>
+      <div className={cx('flex gap-3', compact ? 'flex-col' : 'flex-row')}>
+        <Pedal name="Overdrive" color="#facc15" enabled={fx.overdrive.enabled} onToggle={() => setOd({ enabled: !fx.overdrive.enabled })}>
+          <Knob label="Drive" size={knob} color="#facc15" value={fx.overdrive.drive} onChange={(v) => setOd({ drive: v }, k('od-drive'))} disabled={!fx.overdrive.enabled} />
+          <Knob label="Tone" size={knob} color="#facc15" value={fx.overdrive.tone} onChange={(v) => setOd({ tone: v }, k('od-tone'))} disabled={!fx.overdrive.enabled} />
+          <Knob label="Level" size={knob} color="#facc15" value={fx.overdrive.level} onChange={(v) => setOd({ level: v }, k('od-level'))} disabled={!fx.overdrive.enabled} />
+        </Pedal>
+        <Pedal name="Distortion" color="#ff8a1f" enabled={fx.distortion.enabled} onToggle={() => setDs({ enabled: !fx.distortion.enabled })}>
+          <Knob label="Gain" size={knob} color="#ff8a1f" value={fx.distortion.gain} onChange={(v) => setDs({ gain: v }, k('ds-gain'))} disabled={!fx.distortion.enabled} />
+          <Knob label="Tone" size={knob} color="#ff8a1f" value={fx.distortion.tone} onChange={(v) => setDs({ tone: v }, k('ds-tone'))} disabled={!fx.distortion.enabled} />
+          <Knob label="Level" size={knob} color="#ff8a1f" value={fx.distortion.level} onChange={(v) => setDs({ level: v }, k('ds-level'))} disabled={!fx.distortion.enabled} />
+        </Pedal>
+      </div>
+      <Hint>
+        Signal chain: {track.name} → Overdrive → Distortion → amp. Drag a knob up or down (or use the arrow keys); double-click resets it. Changing
+        a knob turns the preset into a custom tone.
+      </Hint>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ kit picker
+
+const KIT_COLORS: Record<BuiltInDrumKitId, string> = {
+  rock: '#ff8a1f',
+  metal: '#f43f5e',
+  jazz: '#38bdf8',
+  pop: '#c084fc',
+  electro: '#4ade80',
+};
+
+function KitStatusLine({ status, custom }: { status: DrumKitStatus; custom: CustomKitSummary | null }) {
+  if (custom)
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-mist-400">
+        <CheckCircle2 size={14} className="text-go-400" /> {custom.pieces.length} of 10 pieces are your samples; the rest use {builtInKitLabel(custom.baseKit)}
+      </span>
+    );
+  if (status.state === 'ready' || status.state === 'machine')
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-mist-400">
+        <CheckCircle2 size={14} className="text-go-400" />
+        {status.state === 'ready' ? `Recorded kit loaded${status.source ? ` · ${status.source}` : ''}` : 'Synthesised drum machine'}
+      </span>
+    );
+  if (status.state === 'loading' || status.state === 'idle')
+    return (
+      <span className="flex items-center gap-1.5 text-xs text-mist-400">
+        <Loader2 size={14} className="animate-spin" /> Loading kit…
+      </span>
+    );
+  return (
+    <span className="flex items-center gap-1.5 text-xs text-amber-300" title={status.reason}>
+      <TriangleAlert size={14} /> Samples unavailable, using synth drums
+    </span>
+  );
+}
+
+interface KitPickerProps {
+  track: DrumTrack;
+  customKits: CustomKitSummary[];
+  status: DrumKitStatus;
+  onSelectKit: (kitId: string) => void;
+  onPreview: (kitId: string) => void;
+  onManageKits: () => void;
+  compact?: boolean;
+}
+
+export function KitPicker({ track, customKits, status, onSelectKit, onPreview, onManageKits, compact }: KitPickerProps) {
+  const current = track.kit ?? 'rock';
+  const customKit = isBuiltInKit(current) ? null : (customKits.find((k) => k.id === current) ?? null);
+  const missingCustom = !isBuiltInKit(current) && !customKit;
+  const card = (id: string, name: string, description: string, color: string, extra?: ReactNode) => {
+    const selected = id === current;
+    return (
+      <div
+        key={id}
+        className={cx('relative flex items-center gap-3 rounded-xl p-3 transition-colors', selected ? 'bg-ink-800 ring-2 ring-brand-500' : 'bg-ink-900 ring-1 ring-ink-700 hover:bg-ink-850')}
+      >
+        <button type="button" onClick={() => onSelectKit(id)} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-3 text-left" data-testid={`kit-${id}`}>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold" style={{ backgroundColor: `${color}26`, color }}>
+            {name.slice(0, 2)}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 text-sm font-semibold text-zinc-50">
+              {name}
+              {selected && <Check size={15} className="text-brand-400" />}
+            </span>
+            <span className="block truncate text-xs text-mist-400">{description}</span>
+            {extra}
+          </span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onPreview(id)}
+          aria-label={`Preview ${name}`}
+          title="Preview"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-750 text-zinc-100 ring-1 ring-ink-600 hover:bg-ink-700"
+        >
+          <Play size={15} fill="currentColor" className="ml-0.5" />
+        </button>
+      </div>
+    );
+  };
+  return (
+    <div className="touch-pan flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-ink-950 p-4" data-testid="kit-picker">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="mr-auto">
+          <div className="text-xs font-medium text-mist-400">Drum kit</div>
+          <KitStatusLine status={status} custom={customKit} />
+        </div>
+      </div>
+      <div className={cx('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-2 xl:grid-cols-3')}>
+        {DRUM_KITS.map((k) => card(k.id, k.label, k.description, KIT_COLORS[k.id]))}
+      </div>
+      <div className="flex items-center gap-2 pt-2">
+        <h3 className="mr-auto text-sm font-semibold text-zinc-100">Your kits</h3>
+        <Button icon={Library} onClick={onManageKits} size={compact ? 'lg' : 'md'} testId="manage-kits">
+          Manage kits
+        </Button>
+      </div>
+      {customKits.length === 0 && !missingCustom ? (
+        <Hint>Make your own kit from recordings: create a kit, then upload or record a sample for each drum. Empty pieces use a built-in kit.</Hint>
+      ) : (
+        <div className={cx('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-2 xl:grid-cols-3')}>
+          {customKits.map((k) =>
+            card(k.id, k.name, `${k.pieces.length}/10 own samples · falls back to ${builtInKitLabel(k.baseKit)}`, '#9196a1'),
+          )}
+          {missingCustom &&
+            card(
+              current,
+              track.kitName ?? 'Custom kit',
+              `Not on this device · playing ${builtInKitLabel(track.kitBase ?? 'rock')}`,
+              '#9196a1',
+            )}
+        </div>
+      )}
+    </div>
+  );
+}

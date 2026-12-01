@@ -86,7 +86,31 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
     settings.core.fontDirectory = new URL('./font/', document.baseURI).href;
     settings.display.staveProfile = alphaTab.StaveProfile.Tab;
     settings.display.layoutMode = alphaTab.LayoutMode.Page;
-    settings.display.scale = window.innerWidth < 640 ? 0.85 : 1;
+    settings.display.scale = window.innerWidth < 640 ? 0.9 : 1;
+    // Dark theme matching the app, and no title block: song details live in the app chrome.
+    const c = (hex: string, alpha = 255) =>
+      new alphaTab.model.Color(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), alpha);
+    const res = settings.display.resources;
+    res.staffLineColor = c('#454b57');
+    res.barSeparatorColor = c('#6b707c');
+    res.barNumberColor = c('#9196a1');
+    res.mainGlyphColor = c('#eceef1');
+    res.secondaryGlyphColor = c('#eceef1', 140);
+    res.scoreInfoColor = c('#9196a1');
+    for (const el of [
+      alphaTab.NotationElement.ScoreTitle,
+      alphaTab.NotationElement.ScoreSubTitle,
+      alphaTab.NotationElement.ScoreArtist,
+      alphaTab.NotationElement.ScoreAlbum,
+      alphaTab.NotationElement.ScoreWords,
+      alphaTab.NotationElement.ScoreMusic,
+      alphaTab.NotationElement.ScoreWordsAndMusic,
+      alphaTab.NotationElement.ScoreCopyright,
+      alphaTab.NotationElement.GuitarTuning,
+      alphaTab.NotationElement.TrackNames,
+    ]) {
+      settings.notation.elements.set(el, false);
+    }
     settings.notation.rhythmMode = alphaTab.TabRhythmMode.ShowWithBars;
     settings.player.enablePlayer = false;
 
@@ -204,29 +228,29 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   };
 
   return (
-    <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain bg-ink-950 p-2 sm:p-3">
+    <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain bg-ink-950 px-2 py-3 sm:px-4" data-testid="tab-viewer">
       {tex.overflowBars.length > 0 && (
-        <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-200">
+        <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
           <AlertTriangle size={14} />
           Bar {tex.overflowBars.map((b) => b + 1).join(', ')} {tex.overflowBars.length > 1 ? 'are' : 'is'} too full — beats past the bar
           line are hidden and muted. Shorten or delete beats.
         </div>
       )}
       {slowRender && !error && (
-        <div className="mb-2 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs text-amber-200">
+        <div className="mb-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
           The tablature is taking unusually long to draw. Playback and editing still work; if this persists, restart the app.
         </div>
       )}
       {error && (
-        <div className="mb-2 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs text-rose-200">
+        <div className="mb-2 rounded-lg bg-danger-500/15 px-3 py-2 text-xs text-danger-400 ring-1 ring-danger-500/40">
           Notation error: {error}
         </div>
       )}
-      <div ref={wrapRef} className="relative rounded-xl bg-[#f7f5ef] shadow-inner" onPointerDown={onPointerDown} onClick={onClick}>
+      <div ref={wrapRef} className="relative mx-auto max-w-[1400px]" onPointerDown={onPointerDown} onClick={onClick}>
         <div ref={hostRef} className="alphatab-host min-h-[220px]" />
         {cursorRect && (
           <div
-            className="pointer-events-none absolute z-10 rounded-md border-2 border-sky-500 bg-sky-400/15"
+            className="pointer-events-none absolute z-10 rounded-md bg-brand-500/15 ring-2 ring-brand-500"
             style={{ left: cursorRect.x, top: cursorRect.y, width: cursorRect.w, height: cursorRect.h }}
           />
         )}
@@ -237,7 +261,7 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
           onFollow={scrollIntoView}
         />
         {loading && (
-          <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 rounded-full bg-ink-900/80 px-2 py-1 text-[11px] text-zinc-200">
+          <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 rounded-full bg-ink-800/90 px-2.5 py-1 text-[11px] text-mist-300 ring-1 ring-ink-700">
             <Loader2 size={12} className="animate-spin" /> Rendering
           </div>
         )}
@@ -278,7 +302,7 @@ function PlayheadOverlay({
   if (!rect) return null;
   return (
     <div
-      className="pointer-events-none absolute z-10 rounded-md bg-emerald-400/35 ring-2 ring-emerald-500"
+      className="pointer-events-none absolute z-10 rounded-md bg-go-400/20 ring-2 ring-go-400"
       style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h }}
     />
   );

@@ -1,20 +1,40 @@
-import { ChevronUp, SlidersHorizontal } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ChevronLeft,
+  Download,
+  FileMusic,
+  FolderOpen,
+  LayoutGrid,
+  ListMusic,
+  MoreHorizontal,
+  Pencil,
+  Redo2,
+  Repeat,
+  Save,
+  SlidersHorizontal,
+  SlidersVertical,
+  Timer,
+  Undo2,
+  type LucideIcon,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AudioEngine, type TransportState } from './audio/AudioEngine';
+import { builtInKitLabel } from './audio/DrumSampler';
 import { AddTrackModal } from './components/AddTrackModal';
-import { BottomSheet } from './components/BottomSheet';
 import { DrumKitManagerModal } from './components/DrumKitManagerModal';
 import { DrumGridEditor } from './components/DrumGridEditor';
-import { FxBar } from './components/FxBar';
 import { HomePage } from './components/HomePage';
 import { TabViewer } from './components/TabViewer';
-import { BeatInspector, TouchDock, type EditorRhythmState } from './components/TabEditorPanels';
-import { TrackMixer } from './components/TrackMixer';
-import { TransportBar } from './components/TransportBar';
+import { Arrangement } from './components/studio/Arrangement';
+import { BarMenu, ColorDialog, RenameDialog, ShortcutsDialog } from './components/studio/Dialogs';
+import { Mixer } from './components/studio/Mixer';
+import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
+import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
+import { Lcd, Transport } from './components/studio/Transport';
+import { IconButton, MenuButton, cx, type MenuEntry } from './components/ui';
 import { tuningPresetsFor } from './constants/presets';
 import { createDemoSong } from './data/demoSong';
 import { useCustomDrumKits } from './hooks/useCustomDrumKits';
-import { useCoarsePointer, useIsMobile } from './hooks/useMediaQuery';
+import { useCoarsePointer, useIsMobile, useMediaQuery } from './hooks/useMediaQuery';
 import type { CustomKitSummary } from './services/drumKitStorage';
 import { openFile, saveBinaryFile, saveTextFile, safeFileName } from './services/fileService';
 import {
@@ -78,8 +98,14 @@ import { clamp, uid } from './utils/timing';
 
 const DIGIT_WINDOW_MS = 600;
 const AUTOSAVE_DEBOUNCE_MS = 800;
+const ARRANGE_HEIGHT_KEY = 'riffforge_arrangement_height';
+const ZOOM_KEY = 'riffforge_arrangement_zoom';
 
 type View = 'home' | 'studio';
+/** Phone tabs (bottom navigation). */
+type MobileTab = 'tracks' | 'edit' | 'sound' | 'mixer';
+/** Desktop lower zone tabs. */
+type LowerTab = 'edit' | 'sound' | 'mixer';
 
 function songJson(song: Song): string {
   return JSON.stringify({ format: 'riffforge-song', version: 1, ...song }, null, 2);
@@ -95,6 +121,7 @@ interface Toast {
   id: number;
   text: string;
   kind: 'info' | 'error';
+  action?: { label: string; run: () => void };
 }
 
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -104,6 +131,35 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
+function readNumber(key: string, fallback: number): number {
+  try {
+    const v = Number(window.localStorage.getItem(key));
+    return Number.isFinite(v) && v > 0 ? v : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeNumber(key: string, value: number): void {
+  try {
+    window.localStorage.setItem(key, String(value));
+  } catch {
+    // Storage unavailable: the setting just isn't remembered.
+  }
+}
+
+/** Short groove used to preview a kit: kick + hats, snare on 2. */
+const KIT_PREVIEW: readonly [number, number, number][] = [
+  [0, 36, 112],
+  [0, 42, 90],
+  [170, 42, 70],
+  [340, 38, 112],
+  [340, 42, 90],
+  [510, 42, 70],
+  [680, 36, 105],
+  [680, 49, 100],
+];
+
 export default function App() {
   const history = useSongHistory(createDemoSong);
   const { song, commit } = history;
@@ -111,26 +167,32 @@ export default function App() {
 
   const isMobile = useIsMobile();
   const coarse = useCoarsePointer();
+  const roomyPhone = useMediaQuery('(min-width: 400px)');
   const [view, setView] = useState<View>('home');
   const [projectOpen, setProjectOpen] = useState(false);
   const [recent, setRecent] = useState<RecentProject[]>(() => listRecentProjects());
-  const [mixerSheet, setMixerSheet] = useState(false);
+  const [mobileTab, setMobileTab] = useState<MobileTab>('tracks');
+  const [lowerTab, setLowerTab] = useState<LowerTab>('edit');
   const [kitManagerOpen, setKitManagerOpen] = useState(false);
   const [editingKitId, setEditingKitId] = useState<string | null>(null);
-  const [fxSheet, setFxSheet] = useState(false);
   const [activeTrackId, setActiveTrackId] = useState<string>(() => song.tracks[0].id);
   const [rawCursor, setCursor] = useState<TabCursor>({ barIndex: 0, position: 0, stringIndex: 6 });
   const [pending, setPending] = useState<PendingRhythm>({ duration: 8, dotted: false, tuplet: false });
   const [transport, setTransport] = useState<TransportState>('stopped');
-  // Re-render when a drum sample set finishes loading; the badge then reads the active kit's status.
+  // Re-render when a drum sample set finishes loading; the kit picker then reads the active kit's status.
   const [, setKitStatusKey] = useState(() => engine.drumKitStatusKey);
   const [loop, setLoop] = useState(false);
   const [metronome, setMetronome] = useState(false);
   const [speed, setSpeed] = useState(1);
-  const [fxOpen, setFxOpen] = useState(true);
-  // Touch devices start with the thumb dock open.
-  const [dockOpen, setDockOpen] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  // Touch devices start with the note keypad open.
+  const [keypadOpen, setKeypadOpen] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false);
   const [addOpen, setAddOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [renameProjectOpen, setRenameProjectOpen] = useState(false);
+  const [renameTrackId, setRenameTrackId] = useState<string | null>(null);
+  const [colorTrackId, setColorTrackId] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(() => Math.round(readNumber(ZOOM_KEY, 3)));
+  const [arrangeHeight, setArrangeHeight] = useState(() => readNumber(ARRANGE_HEIGHT_KEY, 0));
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingDigits, setPendingDigits] = useState('');
   const digitBuffer = useRef<{ value: string; time: number; key: string } | null>(null);
@@ -146,18 +208,24 @@ export default function App() {
   const rhythm: EditorRhythmState = cursorBeat
     ? { duration: cursorBeat.duration, dotted: cursorBeat.dotted, triplet: cursorBeat.tuplet === 3, isRest: cursorBeat.isRest }
     : { duration: pending.duration, dotted: pending.dotted, triplet: pending.tuplet, isRest: false };
+  const editorVisible = isMobile ? mobileTab === 'edit' : lowerTab === 'edit';
 
-  const notify = useCallback((text: string, kind: Toast['kind'] = 'info') => setToast({ id: Date.now(), text, kind }), []);
+  const notify = useCallback(
+    (text: string, kind: Toast['kind'] = 'info', action?: Toast['action']) => setToast({ id: Date.now(), text, kind, action }),
+    [],
+  );
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 3200);
+    const t = setTimeout(() => setToast(null), toast.action ? 6000 : 3500);
     return () => clearTimeout(t);
   }, [toast]);
 
   useEffect(() => {
     if (!song.tracks.some((t) => t.id === activeTrackId)) setActiveTrackId(song.tracks[0].id);
   }, [song.tracks, activeTrackId]);
+
+  useEffect(() => writeNumber(ZOOM_KEY, zoom), [zoom]);
 
   // ---------------------------------------------------------------- audio engine wiring
   useEffect(() => {
@@ -193,6 +261,13 @@ export default function App() {
     if (engine.transportState === 'playing') engine.pause();
     else void engine.play(cursor.barIndex);
   }, [engine, cursor.barIndex]);
+
+  const toStart = useCallback(() => {
+    const wasPlaying = engine.transportState === 'playing';
+    engine.stop();
+    setCursor((c) => ({ ...c, barIndex: 0, position: 0 }));
+    if (wasPlaying) void engine.play(0);
+  }, [engine]);
 
   // ---------------------------------------------------------------- projects, home page & auto-save
   const latestSong = useRef(song);
@@ -239,8 +314,8 @@ export default function App() {
       setActiveTrackId(next.tracks[0].id);
       setCursor({ barIndex: 0, position: 0, stringIndex: defaultString(next) });
       setLoop(false);
-      setMixerSheet(false);
-      setFxSheet(false);
+      setMobileTab('tracks');
+      setLowerTab('edit');
       saveRecentProject(next);
       dirty.current = false;
       setProjectOpen(true);
@@ -253,8 +328,6 @@ export default function App() {
     flushAutosave();
     engine.stop();
     setAddOpen(false);
-    setMixerSheet(false);
-    setFxSheet(false);
     refreshRecent();
     setView('home');
   }, [engine, flushAutosave, refreshRecent]);
@@ -380,19 +453,34 @@ export default function App() {
     setCursor((c) => ({ ...c, position: 0 }));
   }, []);
 
+  /** Tracks view: select a track and a bar (the editors then open at that bar). */
+  const selectTrackBar = useCallback(
+    (id: string, barIndex: number) => {
+      clearDigitBuffer();
+      setActiveTrackId(id);
+      setCursor((c) => ({ ...c, barIndex, position: 0 }));
+    },
+    [clearDigitBuffer],
+  );
+
+  const selectBar = useCallback((barIndex: number) => setCursor((c) => ({ ...c, barIndex, position: 0 })), []);
+
   const addBar = useCallback(() => {
     commit((s) => addBarAfter(s, cursor.barIndex));
     setCursor((c) => ({ ...c, barIndex: cursor.barIndex + 1, position: 0 }));
   }, [commit, cursor.barIndex]);
 
   const removeBar = useCallback(() => {
+    const n = cursor.barIndex + 1;
+    const only = song.bars.length <= 1;
     commit((s) => deleteBar(s, cursor.barIndex));
     setCursor((c) => ({ ...c, barIndex: Math.max(0, cursor.barIndex - (cursor.barIndex >= song.bars.length - 1 ? 1 : 0)), position: 0 }));
-  }, [commit, cursor.barIndex, song.bars.length]);
+    notify(only ? 'Cleared the bar' : `Deleted bar ${n}`, 'info', { label: 'Undo', run: history.undo });
+  }, [commit, cursor.barIndex, song.bars.length, notify, history.undo]);
 
   const setTimeSig = useCallback(
     (numerator: number, denominator: number) =>
-      commit((s) => setBarTimeSignature(s, cursor.barIndex, numerator as TimeSigNumerator, denominator as TimeSigDenominator)),
+      commit((s) => setBarTimeSignature(s, cursor.barIndex, numerator as TimeSigNumerator, denominator as TimeSigDenominator), `ts-${cursor.barIndex}`),
     [commit, cursor.barIndex],
   );
 
@@ -426,21 +514,15 @@ export default function App() {
       }
       const loaded: Song = normalizeSong(JSON.parse(new TextDecoder().decode(file.bytes)));
       openProject(loaded);
-      notify(`Loaded “${loaded.title}”`);
+      notify(`Opened “${loaded.title}”`);
     } catch (e) {
-      notify(`Load failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
+      notify(`Couldn't open the file: ${e instanceof Error ? e.message : String(e)}`, 'error');
     }
   }, [openProject, notify]);
 
-
   const exportGp = useCallback(async () => {
     try {
-      const saved = await saveBinaryFile(
-        `${safeFileName(song.title)}.gp`,
-        exportGuitarPro(song),
-        { name: 'Guitar Pro 7/8', extensions: ['gp'] },
-        'application/octet-stream',
-      );
+      const saved = await saveBinaryFile(`${safeFileName(song.title)}.gp`, exportGuitarPro(song), { name: 'Guitar Pro 7/8', extensions: ['gp'] }, 'application/octet-stream');
       if (saved) notify(`Exported ${saved} (opens in Guitar Pro 7 and 8)`);
     } catch (e) {
       notify(`Guitar Pro export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
@@ -449,12 +531,7 @@ export default function App() {
 
   const exportMidi = useCallback(async () => {
     try {
-      const saved = await saveBinaryFile(
-        `${safeFileName(song.title)}.mid`,
-        exportSongToMidi(song),
-        { name: 'Standard MIDI File', extensions: ['mid'] },
-        'audio/midi',
-      );
+      const saved = await saveBinaryFile(`${safeFileName(song.title)}.mid`, exportSongToMidi(song), { name: 'Standard MIDI File', extensions: ['mid'] }, 'audio/midi');
       if (saved) notify(`Exported ${saved}`);
     } catch (e) {
       notify(`MIDI export failed: ${e instanceof Error ? e.message : String(e)}`, 'error');
@@ -464,7 +541,7 @@ export default function App() {
   // ---------------------------------------------------------------- keyboard shortcuts
   const keyHandler = useRef<(e: KeyboardEvent) => void>(() => undefined);
   keyHandler.current = (e: KeyboardEvent) => {
-    if (view !== 'studio' || addOpen || mixerSheet || fxSheet || kitManagerOpen || isTypingTarget(e.target)) return;
+    if (view !== 'studio' || isTypingTarget(e.target) || document.querySelector('[aria-modal="true"]')) return;
     const mod = e.ctrlKey || e.metaKey;
     const key = e.key;
     if (mod) {
@@ -481,12 +558,31 @@ export default function App() {
       }
       return;
     }
+    if (e.altKey) return;
     if (key === ' ' || e.code === 'Space') {
       e.preventDefault();
       playPause();
       return;
     }
-    if (!pitchedTrack || e.altKey) return;
+    if (key === 'Home') {
+      e.preventDefault();
+      toStart();
+      return;
+    }
+    if (key === '?') {
+      setShortcutsOpen(true);
+      return;
+    }
+    const lower = key.length === 1 ? key.toLowerCase() : key;
+    if (lower === 'c') {
+      setLoop((l) => !l);
+      return;
+    }
+    if (lower === 'k') {
+      setMetronome((m) => !m);
+      return;
+    }
+    if (!pitchedTrack || !editorVisible) return;
     if (/^[0-9]$/.test(key)) {
       e.preventDefault();
       handleDigit(Number(key));
@@ -503,7 +599,6 @@ export default function App() {
       move(arrows[key]);
       return;
     }
-    const lower = key.length === 1 ? key.toLowerCase() : key;
     const current = rhythm.duration;
     switch (lower) {
       case '+':
@@ -565,7 +660,7 @@ export default function App() {
 
   // ---------------------------------------------------------------- mixer / tracks
   const changeTrack = useCallback(
-    (id: string, patch: Partial<Pick<Track, 'name' | 'volume' | 'pan' | 'muted' | 'solo'>>, coalesceKey?: string) =>
+    (id: string, patch: Partial<Pick<Track, 'name' | 'color' | 'volume' | 'pan' | 'muted' | 'solo'>>, coalesceKey?: string) =>
       commit((s) => updateTrack(s, id, (t) => ({ ...t, ...patch }) as Track), coalesceKey),
     [commit],
   );
@@ -595,11 +690,13 @@ export default function App() {
     (id: string) => {
       if (song.tracks.length <= 1) return;
       const idx = song.tracks.findIndex((t) => t.id === id);
+      const name = song.tracks[idx]?.name ?? 'track';
       const fallback = song.tracks[idx + 1] ?? song.tracks[idx - 1];
       commit((s) => ({ ...s, tracks: s.tracks.filter((t) => t.id !== id) }));
       if (id === activeTrackId && fallback) setActiveTrackId(fallback.id);
+      notify(`Deleted “${name}”`, 'info', { label: 'Undo', run: history.undo });
     },
-    [song.tracks, commit, activeTrackId],
+    [song.tracks, commit, activeTrackId, notify, history.undo],
   );
 
   const changeFx = useCallback(
@@ -663,6 +760,16 @@ export default function App() {
     [engine, activeTrack],
   );
 
+  const previewKit = useCallback(
+    (kitId: string) => {
+      if (!isDrumTrack(activeTrack) || engine.transportState === 'playing') return;
+      if (!isBuiltInKit(kitId)) setEditingKitId(kitId);
+      const track = activeTrack;
+      for (const [ms, note, vel] of KIT_PREVIEW) window.setTimeout(() => void engine.auditionDrum(track, note, vel, kitId), ms);
+    },
+    [engine, activeTrack],
+  );
+
   const auditionDrum = useCallback(
     (note: DrumMidiNote, velocity: number) => {
       if (isDrumTrack(activeTrack) && engine.transportState !== 'playing') void engine.auditionDrum(activeTrack, note, velocity);
@@ -670,20 +777,33 @@ export default function App() {
     [engine, activeTrack],
   );
 
-  const tuningOptions = useMemo(
-    () => (pitchedTrack ? tuningPresetsFor(pitchedTrack.instrumentType).map((p) => p.name) : []),
-    [pitchedTrack],
-  );
+  const tuningOptions = useMemo(() => (pitchedTrack ? tuningPresetsFor(pitchedTrack.instrumentType).map((p) => p.name) : []), [pitchedTrack]);
 
+  // ---------------------------------------------------------------- rendering
   const toastNode = toast && (
     <div
       key={toast.id}
       role="status"
-      className={`pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border px-4 py-2 text-sm shadow-xl ${
-        toast.kind === 'error' ? 'border-rose-500/50 bg-rose-950 text-rose-100' : 'border-ink-600 bg-ink-800 text-zinc-100'
-      }`}
+      className={cx(
+        'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-xl py-2.5 pr-2 pl-4 text-sm shadow-2xl ring-1',
+        view === 'studio' && isMobile ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
+        toast.kind === 'error' ? 'bg-[#3b1219] text-rose-100 ring-danger-500/50' : 'bg-ink-800 text-zinc-100 ring-ink-600',
+      )}
+      style={{ transform: 'translateX(-50%)' }}
     >
-      {toast.text}
+      <span className="min-w-0 pr-2">{toast.text}</span>
+      {toast.action && (
+        <button
+          type="button"
+          onClick={() => {
+            toast.action?.run();
+            setToast(null);
+          }}
+          className="h-8 shrink-0 rounded-lg px-3 text-sm font-semibold text-brand-400 hover:bg-ink-700"
+        >
+          {toast.action.label}
+        </button>
+      )}
     </div>
   );
 
@@ -712,178 +832,199 @@ export default function App() {
     );
   }
 
-  const mixer = (variant: 'sidebar' | 'sheet') => (
-    <TrackMixer
-      variant={variant}
-      tracks={song.tracks}
-      activeTrackId={activeTrack.id}
-      onSelect={(id) => {
-        selectTrack(id);
-        // On phones, picking a track closes the sheet so the editor for that track is visible.
-        if (variant === 'sheet') setMixerSheet(false);
-      }}
-      onChange={changeTrack}
-      onDuplicate={duplicate}
-      onDelete={removeTrack}
-      onAdd={() => {
-        setMixerSheet(false);
-        setAddOpen(true);
-      }}
+  const touch = isMobile || coarse;
+  const selectedBar = song.bars[cursor.barIndex] ?? song.bars[0];
+  const barMenu = (size: 'sm' | 'md' | 'lg' = 'sm') => (
+    <BarMenu
+      bar={selectedBar}
+      barCount={song.bars.length}
+      loop={loop}
+      size={size}
+      onInsertAfter={addBar}
+      onDelete={removeBar}
+      onTimeSignature={setTimeSig}
+      onToggleLoop={() => setLoop((l) => !l)}
     />
   );
 
-  const fxBar = (layout: 'bar' | 'sheet') =>
-    pitchedTrack && (
-      <FxBar
-        layout={layout}
-        track={pitchedTrack}
-        onChange={changeFx}
-        onPreset={(preset) => updatePitched((t) => applyFxPreset(t, preset))}
-        onTest={() => void engine.auditionTestChord(pitchedTrack)}
-      />
-    );
+  const fileItems: MenuEntry[] = [
+    { label: 'Save project file (.json)', icon: Save, onSelect: saveSong, hint: isMobile ? undefined : 'Ctrl+S', testId: 'save-json' },
+    { label: 'Export Guitar Pro (.gp)', icon: FileMusic, onSelect: () => void exportGp(), testId: 'export-gp' },
+    { label: 'Export MIDI (.mid)', icon: FileMusic, onSelect: () => void exportMidi(), testId: 'export-midi' },
+    { separator: true },
+    { label: 'Open file…', icon: FolderOpen, onSelect: () => void loadSong() },
+  ];
 
-  return (
-    <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
-      <TransportBar
-        song={song}
-        isMobile={isMobile}
-        transport={transport}
-        selectedBar={cursor.barIndex}
-        loop={loop}
-        metronome={metronome}
-        speed={speed}
-        fxOpen={fxOpen}
-        fxAvailable={pitchedTrack !== null}
-        canUndo={history.canUndo}
-        canRedo={history.canRedo}
-        onHome={goHome}
-        onPlayPause={playPause}
-        onStop={() => engine.stop()}
-        onToggleLoop={() => setLoop((l) => !l)}
-        onToggleMetronome={() => setMetronome((m) => !m)}
-        onBpmChange={(bpm) => commit((s) => ({ ...s, bpm: clampBpm(bpm) }), 'bpm')}
-        onSpeedChange={setSpeed}
-        onUndo={history.undo}
-        onRedo={history.redo}
-        onAddBar={addBar}
-        onDeleteBar={removeBar}
-        onTimeSignature={setTimeSig}
-        onToggleFx={() => setFxOpen((o) => !o)}
-        onSave={saveSong}
-        onLoad={() => void loadSong()}
-        onExportMidi={() => void exportMidi()}
-        onExportGp={() => void exportGp()}
-        onTitleChange={(title) => commit((s) => ({ ...s, title }), 'title')}
-      />
+  const transportEl = (size: 'md' | 'lg', compact = false) => (
+    <Transport
+      transport={transport}
+      loop={loop}
+      metronome={metronome}
+      size={size}
+      compact={compact}
+      onPlayPause={playPause}
+      onStop={() => engine.stop()}
+      onToStart={toStart}
+      onToggleLoop={() => setLoop((l) => !l)}
+      onToggleMetronome={() => setMetronome((m) => !m)}
+    />
+  );
 
-      {isMobile && (
-        <nav aria-label="Studio panels" className="flex shrink-0 items-center gap-2 border-b border-ink-700 bg-ink-950 px-2 py-1.5">
-          <button
-            type="button"
-            onClick={() => setMixerSheet(true)}
-            className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-full border border-ink-600 bg-ink-800 px-3 text-sm text-zinc-100 active:bg-ink-700"
-          >
-            <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: activeTrack.color }} />
-            <span className="truncate font-semibold">{activeTrack.name}</span>
-            <span className="ml-auto shrink-0 text-[11px] text-mist-400">Mixer · {song.tracks.length}</span>
-            <ChevronUp size={16} className="shrink-0 text-mist-400" />
-          </button>
-          {pitchedTrack && (
-            <button
-              type="button"
-              onClick={() => setFxSheet(true)}
-              className="flex h-11 shrink-0 items-center gap-1.5 rounded-full border border-orange-500/40 bg-orange-500/15 px-4 text-sm font-semibold text-orange-200 active:bg-orange-500/25"
-            >
-              <SlidersHorizontal size={15} /> FX
-            </button>
-          )}
-        </nav>
+  const lcdEl = (compact: boolean) => (
+    <Lcd
+      song={song}
+      selectedBar={cursor.barIndex}
+      speed={speed}
+      compact={compact}
+      onBpmChange={(bpm) => commit((s) => ({ ...s, bpm: clampBpm(bpm) }), 'bpm')}
+      onSpeedChange={setSpeed}
+      onTimeSignature={setTimeSig}
+    />
+  );
+
+  const arrangement = (
+    <Arrangement
+      song={song}
+      activeTrackId={activeTrack.id}
+      selectedBar={cursor.barIndex}
+      loop={loop}
+      zoom={zoom}
+      onZoom={setZoom}
+      touch={touch}
+      compact={isMobile}
+      onSelect={selectTrackBar}
+      onOpen={(id, bar) => {
+        selectTrackBar(id, bar);
+        if (isMobile) setMobileTab('edit');
+        else setLowerTab('edit');
+      }}
+      onSelectBar={selectBar}
+      onTrackChange={(id, patch) => changeTrack(id, patch)}
+      onRename={setRenameTrackId}
+      onRecolor={setColorTrackId}
+      onDuplicate={duplicate}
+      onDelete={removeTrack}
+      onAddTrack={() => setAddOpen(true)}
+      toolbar={barMenu(isMobile ? 'md' : 'sm')}
+    />
+  );
+
+  const editor: ReactNode = pitchedTrack ? (
+    <div className="flex min-h-0 flex-1 flex-col">
+      {isMobile ? (
+        <StringStrip
+          track={pitchedTrack}
+          cursor={cursor}
+          beat={cursorBeat}
+          pendingDigits={pendingDigits}
+          tuningOptions={tuningOptions}
+          onTuningChange={(name) => updatePitched((t) => applyTuning(t, name))}
+          onSelectString={(s) => {
+            setCursor({ ...cursor, stringIndex: s });
+            const n = cursorBeat?.notes.find((x) => x.stringIndex === s);
+            if (n) audition(s, n.fret);
+          }}
+          barMenu={barMenu('md')}
+        />
+      ) : (
+        <TabToolbar
+          track={pitchedTrack}
+          rhythm={rhythm}
+          note={cursorNote}
+          tuningOptions={tuningOptions}
+          onTuningChange={(name) => updatePitched((t) => applyTuning(t, name))}
+          status={cursorStatus(pitchedTrack, cursor, cursorBeat, pendingDigits)}
+          keypadOpen={keypadOpen}
+          onToggleKeypad={() => setKeypadOpen((o) => !o)}
+          onShowShortcuts={() => setShortcutsOpen(true)}
+          barMenu={barMenu('sm')}
+          onDuration={setDuration}
+          onDotted={toggleDotted}
+          onTriplet={toggleTriplet}
+          onFlag={toggleFlag}
+          onRest={toggleRestAction}
+          onInsert={insertBeat}
+          onDelete={deleteAction}
+        />
       )}
-
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {!isMobile && mixer('sidebar')}
-
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
-          {pitchedTrack ? (
-            <>
-              {!isMobile && fxOpen && fxBar('bar')}
-              <BeatInspector
-                track={pitchedTrack}
-                cursor={cursor}
-                beat={cursorBeat}
-                rhythm={rhythm}
-                pendingDigits={pendingDigits}
-                dockOpen={dockOpen}
-                tuningOptions={tuningOptions}
-                onSelectString={(s) => {
-                  setCursor({ ...cursor, stringIndex: s });
-                  const n = cursorBeat?.notes.find((x) => x.stringIndex === s);
-                  if (n) audition(s, n.fret);
-                }}
-                onToggleDock={() => setDockOpen((d) => !d)}
-                onTuningChange={(name) => updatePitched((t) => applyTuning(t, name))}
-              />
-              <TabViewer
-                song={song}
-                track={pitchedTrack}
-                cursor={cursor}
-                isPlaying={transport === 'playing'}
-                onSelect={selectBeat}
-              />
-              {dockOpen && (
-                <TouchDock
-                  rhythm={rhythm}
-                  note={cursorNote}
-                  currentFret={cursorNote?.fret ?? null}
-                  onFret={(f) => {
-                    clearDigitBuffer();
-                    writeFretAt(f);
-                  }}
-                  onMove={move}
-                  onDuration={setDuration}
-                  onDotted={toggleDotted}
-                  onTriplet={toggleTriplet}
-                  onFlag={toggleFlag}
-                  onRest={toggleRestAction}
-                  onInsert={insertBeat}
-                  onDelete={deleteAction}
-                  onClose={() => setDockOpen(false)}
-                />
-              )}
-            </>
-          ) : isDrumTrack(activeTrack) ? (
-            <DrumGridEditor
-              song={song}
-              track={activeTrack}
-              selectedBar={cursor.barIndex}
-              touch={isMobile || coarse}
-              onSelectBar={(barIndex) => setCursor((c) => ({ ...c, barIndex, position: 0 }))}
-              onChangeHits={changeDrumHits}
-              onAudition={auditionDrum}
-              kitStatus={engine.drumKitStatusFor(activeTrack)}
-              onKitChange={selectDrumKit}
-              customKits={customDrumKits.kits}
-              onManageKits={() => {
-                if (customDrumKits.error) notify(`Custom kits unavailable: ${customDrumKits.error}`, 'error');
-                else setKitManagerOpen(true);
-              }}
-            />
-          ) : null}
-        </main>
-      </div>
-
-      {isMobile && (
-        <>
-          <BottomSheet open={mixerSheet} title="Mixer & Tracks" onClose={() => setMixerSheet(false)}>
-            {mixer('sheet')}
-          </BottomSheet>
-          <BottomSheet open={fxSheet && pitchedTrack !== null} title={`Pedalboard · ${activeTrack.name}`} onClose={() => setFxSheet(false)}>
-            {fxBar('sheet')}
-          </BottomSheet>
-        </>
+      <TabViewer song={song} track={pitchedTrack} cursor={cursor} isPlaying={transport === 'playing'} onSelect={selectBeat} />
+      {(isMobile || keypadOpen) && (
+        <NoteKeypad
+          rhythm={rhythm}
+          note={cursorNote}
+          currentFret={cursorNote?.fret ?? null}
+          onFret={(f) => {
+            clearDigitBuffer();
+            writeFretAt(f);
+          }}
+          onMove={move}
+          onDuration={setDuration}
+          onDotted={toggleDotted}
+          onTriplet={toggleTriplet}
+          onFlag={toggleFlag}
+          onRest={toggleRestAction}
+          onInsert={insertBeat}
+          onDelete={deleteAction}
+        />
       )}
+    </div>
+  ) : isDrumTrack(activeTrack) ? (
+    <DrumGridEditor
+      song={song}
+      track={activeTrack}
+      selectedBar={cursor.barIndex}
+      touch={touch}
+      onSelectBar={selectBar}
+      onChangeHits={changeDrumHits}
+      onAudition={auditionDrum}
+      kitLabel={
+        isBuiltInKit(activeTrack.kit ?? 'rock')
+          ? builtInKitLabel((activeTrack.kit ?? 'rock') as BuiltInDrumKitId)
+          : (customDrumKits.kits.find((k) => k.id === activeTrack.kit)?.name ?? activeTrack.kitName ?? 'Custom')
+      }
+      onOpenKits={() => (isMobile ? setMobileTab('sound') : setLowerTab('sound'))}
+      barMenu={barMenu(touch ? 'lg' : 'sm')}
+    />
+  ) : null;
 
+  const sound: ReactNode = pitchedTrack ? (
+    <Pedalboard
+      track={pitchedTrack}
+      compact={isMobile}
+      onChange={changeFx}
+      onPreset={(preset) => updatePitched((t) => applyFxPreset(t, preset))}
+      onTest={() => void engine.auditionTestChord(pitchedTrack)}
+    />
+  ) : isDrumTrack(activeTrack) ? (
+    <KitPicker
+      track={activeTrack}
+      compact={isMobile}
+      customKits={customDrumKits.kits}
+      status={engine.drumKitStatusFor(activeTrack)}
+      onSelectKit={selectDrumKit}
+      onPreview={previewKit}
+      onManageKits={() => {
+        if (customDrumKits.error) notify(`Custom kits unavailable: ${customDrumKits.error}`, 'error');
+        else setKitManagerOpen(true);
+      }}
+    />
+  ) : null;
+
+  const mixer = (
+    <Mixer
+      tracks={song.tracks}
+      activeTrackId={activeTrack.id}
+      compact={isMobile}
+      onSelect={selectTrack}
+      onChange={changeTrack}
+      onAddTrack={() => setAddOpen(true)}
+    />
+  );
+
+  const renameTrack = song.tracks.find((t) => t.id === renameTrackId);
+  const colorTrack = song.tracks.find((t) => t.id === colorTrackId);
+  const overlays = (
+    <>
       {isDrumTrack(activeTrack) && (
         <DrumKitManagerModal
           open={kitManagerOpen}
@@ -898,10 +1039,210 @@ export default function App() {
           notify={notify}
         />
       )}
-
       <AddTrackModal open={addOpen} existingCount={song.tracks.length} onCancel={() => setAddOpen(false)} onCreate={createNewTrack} />
+      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <RenameDialog
+        open={renameProjectOpen}
+        title="Rename project"
+        label="Song title"
+        initial={song.title}
+        onClose={() => setRenameProjectOpen(false)}
+        onSubmit={(title) => commit((s) => ({ ...s, title }))}
+      />
+      <RenameDialog
+        open={renameTrack !== undefined}
+        title="Rename track"
+        label="Track name"
+        initial={renameTrack?.name ?? ''}
+        onClose={() => setRenameTrackId(null)}
+        onSubmit={(name) => renameTrack && changeTrack(renameTrack.id, { name })}
+      />
+      <ColorDialog
+        open={colorTrack !== undefined}
+        trackName={colorTrack?.name ?? ''}
+        value={colorTrack?.color ?? ''}
+        onClose={() => setColorTrackId(null)}
+        onSelect={(color) => colorTrack && changeTrack(colorTrack.id, { color })}
+      />
       {toastNode}
+    </>
+  );
+
+  const titleButton = (
+    <button
+      type="button"
+      onClick={() => setRenameProjectOpen(true)}
+      title="Rename project"
+      data-testid="project-title"
+      className="group flex min-w-0 flex-col items-start rounded-lg px-2 py-1 text-left hover:bg-ink-800"
+    >
+      <span className="flex max-w-full items-center gap-1.5 truncate text-sm font-semibold text-zinc-50">
+        <span className="truncate">{song.title || 'Untitled'}</span>
+        <Pencil size={12} className="shrink-0 text-mist-500 opacity-0 transition-opacity group-hover:opacity-100" />
+      </span>
+      <span className="text-[11px] text-mist-500">Saved on this device</span>
+    </button>
+  );
+
+  // ------------------------------------------------------------ phone layout
+  if (isMobile) {
+    const NAV: { id: MobileTab; label: string; icon: LucideIcon }[] = [
+      { id: 'tracks', label: 'Tracks', icon: ListMusic },
+      { id: 'edit', label: 'Editor', icon: Pencil },
+      { id: 'sound', label: isDrumTrack(activeTrack) ? 'Kit' : 'Sound', icon: SlidersHorizontal },
+      { id: 'mixer', label: 'Mixer', icon: SlidersVertical },
+    ];
+    return (
+      <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
+        <header className="flex h-14 shrink-0 items-center gap-0.5 border-b border-ink-700 bg-ink-900 px-1">
+          <IconButton icon={ChevronLeft} label="Projects" onClick={goHome} size="lg" testId="nav-projects" />
+          <div className="min-w-0 flex-1">{titleButton}</div>
+          <IconButton icon={Undo2} label="Undo" onClick={history.undo} disabled={!history.canUndo} size="lg" />
+          <IconButton icon={Redo2} label="Redo" onClick={history.redo} disabled={!history.canRedo} size="lg" />
+          <MenuButton
+            label="More"
+            icon={MoreHorizontal}
+            size="lg"
+            testId="more-menu"
+            items={[
+              { label: 'Loop selected bar', icon: Repeat, checked: loop, onSelect: () => setLoop((l) => !l) },
+              { label: 'Metronome', icon: Timer, checked: metronome, onSelect: () => setMetronome((m) => !m) },
+              { separator: true },
+              ...fileItems,
+              { separator: true },
+              { label: 'Rename project…', icon: Pencil, onSelect: () => setRenameProjectOpen(true) },
+              { label: 'All projects', icon: LayoutGrid, onSelect: goHome },
+            ]}
+          />
+        </header>
+
+        <main className="flex min-h-0 flex-1 flex-col">
+          {mobileTab === 'tracks' && arrangement}
+          {mobileTab === 'edit' && editor}
+          {mobileTab === 'sound' && sound}
+          {mobileTab === 'mixer' && mixer}
+        </main>
+
+        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-t border-ink-700 bg-ink-900 px-2">
+          {transportEl('lg', !roomyPhone)}
+          {lcdEl(true)}
+        </div>
+        <nav aria-label="Studio" className="safe-bottom flex shrink-0 border-t border-ink-700 bg-ink-900">
+          {NAV.map(({ id, label, icon: Icon }) => {
+            const selected = mobileTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setMobileTab(id)}
+                aria-current={selected ? 'page' : undefined}
+                data-testid={`tab-${id}`}
+                className={cx('flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium', selected ? 'text-brand-400' : 'text-mist-400')}
+              >
+                <Icon size={20} strokeWidth={selected ? 2.4 : 2} />
+                {label}
+              </button>
+            );
+          })}
+        </nav>
+        {overlays}
+      </div>
+    );
+  }
+
+  // ------------------------------------------------------------ desktop / tablet layout
+  const rulerAndRows = 30 + 44 + (song.tracks.length + 1) * (touch ? 60 : 52) + 2;
+  const arrangeH = arrangeHeight > 0 ? arrangeHeight : Math.min(rulerAndRows, Math.round(window.innerHeight * 0.38));
+  const LOWER: { id: LowerTab; label: string }[] = [
+    { id: 'edit', label: 'Editor' },
+    { id: 'sound', label: isDrumTrack(activeTrack) ? 'Kit' : 'Sound' },
+    { id: 'mixer', label: 'Mixer' },
+  ];
+
+  return (
+    <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
+      <header className="relative flex h-16 shrink-0 items-center gap-2 border-b border-ink-700 bg-ink-900 px-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1">
+          <IconButton icon={LayoutGrid} label="Projects" onClick={goHome} testId="nav-projects" showLabel />
+          <div className="mx-1 h-6 w-px bg-ink-700" />
+          <div className="min-w-0 max-w-64">{titleButton}</div>
+          <IconButton icon={Undo2} label="Undo" shortcut="Ctrl+Z" onClick={history.undo} disabled={!history.canUndo} />
+          <IconButton icon={Redo2} label="Redo" shortcut="Ctrl+Y" onClick={history.redo} disabled={!history.canRedo} />
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          {transportEl('md')}
+          {lcdEl(false)}
+        </div>
+        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          <MenuButton label="Export" icon={Download} items={fileItems} testId="export-menu" showLabel />
+        </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex shrink-0 flex-col" style={{ height: arrangeH }}>
+          {arrangement}
+        </div>
+        <div
+          role="separator"
+          aria-orientation="horizontal"
+          aria-label="Resize tracks area"
+          title="Drag to resize"
+          className="group relative z-10 h-1.5 shrink-0 cursor-row-resize touch-none bg-ink-800 hover:bg-brand-500/60"
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            const startY = e.clientY;
+            const startH = arrangeH;
+            const onMove = (ev: PointerEvent) => {
+              const h = Math.max(120, Math.min(window.innerHeight - 260, startH + ev.clientY - startY));
+              setArrangeHeight(h);
+            };
+            const onUp = (ev: PointerEvent) => {
+              window.removeEventListener('pointermove', onMove);
+              window.removeEventListener('pointerup', onUp);
+              writeNumber(ARRANGE_HEIGHT_KEY, Math.max(120, Math.min(window.innerHeight - 260, startH + ev.clientY - startY)));
+            };
+            window.addEventListener('pointermove', onMove);
+            window.addEventListener('pointerup', onUp);
+          }}
+          onDoubleClick={() => {
+            setArrangeHeight(0);
+            writeNumber(ARRANGE_HEIGHT_KEY, 0);
+          }}
+        />
+        <section className="flex min-h-0 flex-1 flex-col" aria-label="Lower zone">
+          <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-700 bg-ink-900 px-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: activeTrack.color }} />
+              <span className="truncate text-sm font-semibold text-zinc-50">{activeTrack.name}</span>
+            </div>
+            <div role="tablist" aria-label="Lower zone" className="flex h-full items-stretch">
+              {LOWER.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={lowerTab === t.id}
+                  data-testid={`lower-${t.id}`}
+                  onClick={() => setLowerTab(t.id)}
+                  className={cx(
+                    'relative px-3 text-[13px] font-medium',
+                    lowerTab === t.id ? 'text-zinc-50' : 'text-mist-400 hover:text-zinc-100',
+                  )}
+                >
+                  {t.label}
+                  {lowerTab === t.id && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-500" />}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="flex min-h-0 flex-1 flex-col">
+            {lowerTab === 'edit' && editor}
+            {lowerTab === 'sound' && sound}
+            {lowerTab === 'mixer' && mixer}
+          </div>
+        </section>
+      </div>
+      {overlays}
     </div>
   );
 }
-

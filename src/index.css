@@ -1,15 +1,33 @@
 @import 'tailwindcss';
 
+/*
+ * RiffForge design tokens.
+ * Graphite neutrals (no blue cast), one warm brand accent for primary actions and selection, green for transport,
+ * red for destructive/record. Track colours are the only other colours in the UI.
+ */
 @theme {
-  --color-ink-950: #0b0d12;
-  --color-ink-900: #131722;
-  --color-ink-800: #1a1f2d;
-  --color-ink-700: #232838;
-  --color-ink-600: #2e3446;
-  --color-ink-500: #414a62;
-  --color-mist-400: #8b93a7;
-  --font-sans: 'Inter', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace;
+  --color-ink-950: #0d0e11; /* app background */
+  --color-ink-900: #14161a; /* panels, bars */
+  --color-ink-850: #191b20; /* raised panels, cards */
+  --color-ink-800: #1f2228; /* controls */
+  --color-ink-750: #262930; /* control hover */
+  --color-ink-700: #2c3038; /* borders */
+  --color-ink-600: #3a3f49; /* strong borders */
+  --color-ink-500: #4d535f;
+  --color-mist-300: #c4c8d0; /* secondary text */
+  --color-mist-400: #9196a1; /* muted text */
+  --color-mist-500: #6b707c; /* subtle text */
+  --color-brand-300: #ffc28a;
+  --color-brand-400: #ffa24d;
+  --color-brand-500: #ff8a1f;
+  --color-brand-600: #e97300;
+  --color-go-400: #4ade80;
+  --color-go-500: #22c55e;
+  --color-danger-400: #fb7185;
+  --color-danger-500: #f43f5e;
+  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Roboto Mono', ui-monospace, monospace;
+  --animate-pop: pop-in 140ms ease-out;
 }
 
 html,
@@ -20,12 +38,29 @@ body,
 }
 
 body {
-  background: #0b0d12;
-  color: #e4e4e7;
+  background: var(--color-ink-950);
+  color: #e8e9ec;
   font-family: var(--font-sans);
+  font-size: 14px;
+  line-height: 1.4;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: 'cv11', 'ss01';
+}
+
+button,
+[role='button'],
+[role='tab'],
+[role='slider'] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-brand-400);
+  outline-offset: 1px;
 }
 
 /* Full dynamic viewport with Android status / navigation bar safe areas. */
@@ -33,46 +68,83 @@ body {
   height: 100vh;
   height: 100dvh;
   padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
   padding-left: env(safe-area-inset-left);
   padding-right: env(safe-area-inset-right);
   box-sizing: border-box;
 }
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
 
-/* Range inputs: compact dark sliders on every platform. */
+/* Thin, quiet scrollbars on desktop. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #3a3f49 transparent;
+}
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #3a3f49;
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+/* Horizontal sliders. */
 input[type='range'] {
   -webkit-appearance: none;
   appearance: none;
-  height: 18px;
+  height: 22px;
   background: transparent;
   cursor: pointer;
-  accent-color: #f97316;
+  --fill: var(--color-brand-500);
 }
 input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 999px;
-  background: #2e3446;
+  background: #3a3f49;
 }
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
   border-radius: 999px;
-  background: #e4e4e7;
-  border: 2px solid #131722;
+  background: #f1f2f4;
+  border: 0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
 }
 input[type='range']::-moz-range-track {
   height: 4px;
   border-radius: 999px;
-  background: #2e3446;
+  background: #3a3f49;
+}
+input[type='range']::-moz-range-progress {
+  height: 4px;
+  border-radius: 999px;
+  background: var(--fill);
 }
 input[type='range']::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 16px;
+  height: 16px;
+  border: 0;
   border-radius: 999px;
-  background: #e4e4e7;
-  border: 2px solid #131722;
+  background: #f1f2f4;
+}
+input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 input[type='number']::-webkit-inner-spin-button,
@@ -84,12 +156,20 @@ input[type='number'] {
   -moz-appearance: textfield;
 }
 
+select {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239196a1' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  padding-right: 1.9rem !important;
+}
 select option {
-  background: #131722;
-  color: #e4e4e7;
+  background: #191b20;
+  color: #e8e9ec;
 }
 
-/* alphaTab renders onto a light "paper" card; keep its surface crisp and unselectable. */
+/* alphaTab renders straight onto the dark editor surface. */
 .alphatab-host {
   user-select: none;
   -webkit-user-select: none;
@@ -99,7 +179,7 @@ select option {
   margin: 0 auto;
 }
 
-/* Native one/two-axis touch scrolling for the score, drum grid, sheets and docks (Android WebView). */
+/* Native one/two-axis touch scrolling for the score, grids, sheets and docks (Android WebView). */
 .touch-pan {
   touch-action: pan-x pan-y;
   -webkit-overflow-scrolling: touch;
@@ -108,7 +188,6 @@ select option {
   touch-action: pan-x pan-y;
 }
 
-/* Slide-up bottom sheets and popovers. */
 @keyframes sheet-up {
   from {
     transform: translateY(100%);
@@ -128,26 +207,40 @@ select option {
 @keyframes pop-in {
   from {
     opacity: 0;
-    transform: translateY(-6px) scale(0.98);
+    transform: translateY(-4px) scale(0.98);
   }
   to {
     opacity: 1;
     transform: none;
   }
 }
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
 .sheet-panel {
   animation: sheet-up 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 .sheet-backdrop {
-  animation: fade-in 200ms ease-out;
+  animation: fade-in 180ms ease-out;
 }
 .popover-panel {
-  animation: pop-in 160ms ease-out;
+  animation: pop-in 140ms ease-out;
+}
+.toast {
+  animation: toast-in 180ms ease-out;
 }
 @media (prefers-reduced-motion: reduce) {
   .sheet-panel,
   .sheet-backdrop,
-  .popover-panel {
+  .popover-panel,
+  .toast {
     animation: none;
   }
 }

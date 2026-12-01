@@ -1,52 +1,85 @@
 /** Screens visited by scripts/ci-screenshots.mjs (kept separate so it can follow UI changes). */
-export default ({ waitTab, click }) => {
+export default ({ waitTab }) => {
+  const id = (page, testId) => page.getByTestId(testId).first().click({ timeout: 5000 });
+  const esc = (page) => page.keyboard.press('Escape');
   const openBand = async (page) => {
-    await click(page, 'button', /Full Rock\/Metal Band/);
-    await waitTab(page);
+    await id(page, 'template-full-band');
+    await page.waitForTimeout(600);
   };
   return {
     phone: [
       ['home', async () => {}],
-      ['home-scrolled', async (page) => page.mouse.wheel(0, 900)],
-      ['studio-tab', openBand],
-      ['more-menu', async (page) => click(page, 'button', 'More')],
-      ['mixer-sheet', async (page) => {
-        await page.keyboard.press('Escape');
-        await page.mouse.click(5, 5);
-        await page.getByRole('button', { name: /Mixer ·/ }).click();
+      ['new-project', async (page) => id(page, 'new-empty')],
+      ['tracks', async (page) => {
+        await esc(page);
+        await openBand(page);
       }],
-      ['fx-sheet', async (page) => {
-        await click(page, 'button', /Close Mixer/);
-        await click(page, 'button', /^FX$/);
+      ['bar-menu', async (page) => id(page, 'bar-menu')],
+      ['editor', async (page) => {
+        await esc(page);
+        await id(page, 'tab-edit');
+        await waitTab(page);
       }],
-      ['drums', async (page) => {
-        await click(page, 'button', /Close Pedalboard/);
-        await page.getByRole('button', { name: /Mixer ·/ }).click();
-        await page.getByText('Drums', { exact: true }).first().click();
+      ['sound', async (page) => id(page, 'tab-sound')],
+      ['mixer', async (page) => id(page, 'tab-mixer')],
+      ['more-menu', async (page) => id(page, 'more-menu')],
+      ['tempo', async (page) => {
+        await esc(page);
+        await id(page, 'tempo-button');
       }],
-      ['kit-manager', async (page) => click(page, 'button', /Manage Kits/)],
+      ['drums-tracks', async (page) => {
+        await esc(page);
+        await id(page, 'tab-tracks');
+        await id(page, 'track-Drums');
+      }],
+      ['drums-editor', async (page) => id(page, 'tab-edit')],
+      ['kit-picker', async (page) => id(page, 'tab-sound')],
+      ['kit-manager', async (page) => id(page, 'manage-kits')],
       ['add-track', async (page) => {
-        await click(page, 'button', /Close kit manager/);
-        await page.getByRole('button', { name: /Mixer ·/ }).click();
-        await click(page, 'button', /Add Track/);
+        await esc(page);
+        await id(page, 'tab-tracks');
+        await id(page, 'add-track');
       }],
       ['home-with-recent', async (page) => {
-        await page.keyboard.press('Escape');
-        await click(page, 'button', 'Home');
+        await esc(page);
+        await id(page, 'nav-projects');
       }],
     ],
     desktop: [
       ['home', async () => {}],
-      ['studio-tab', openBand],
-      ['drums', async (page) => page.getByText('Drums', { exact: true }).first().click()],
-      ['kit-manager', async (page) => click(page, 'button', /Manage Kits/)],
+      ['studio', async (page) => {
+        await openBand(page);
+        await waitTab(page);
+      }],
+      ['tempo', async (page) => id(page, 'tempo-button')],
+      ['sound', async (page) => {
+        await esc(page);
+        await id(page, 'lower-sound');
+      }],
+      ['mixer', async (page) => id(page, 'lower-mixer')],
+      ['drums', async (page) => {
+        await id(page, 'track-Drums');
+        await id(page, 'lower-edit');
+      }],
+      ['kit-picker', async (page) => id(page, 'lower-sound')],
+      ['export-menu', async (page) => id(page, 'export-menu')],
+      ['bar-menu', async (page) => {
+        await esc(page);
+        await id(page, 'bar-menu');
+      }],
       ['add-track', async (page) => {
-        await click(page, 'button', /Close kit manager/);
-        await click(page, 'button', /Add Track/);
+        await esc(page);
+        await id(page, 'add-track');
+      }],
+      ['shortcuts', async (page) => {
+        await esc(page);
+        await id(page, 'track-Rhythm Guitar L');
+        await id(page, 'lower-edit');
+        await page.keyboard.press('Shift+Slash');
       }],
       ['home-with-recent', async (page) => {
-        await page.keyboard.press('Escape');
-        await click(page, 'button', 'Home');
+        await esc(page);
+        await id(page, 'nav-projects');
       }],
     ],
   };

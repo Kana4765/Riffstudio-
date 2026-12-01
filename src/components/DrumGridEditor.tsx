@@ -1,12 +1,10 @@
-import { CheckCircle2, Library, Loader2, Play, TriangleAlert } from 'lucide-react';
-import { DRUM_KITS, builtInKitLabel, type DrumKitStatus } from '../audio/DrumSampler';
-import type { CustomKitSummary } from '../services/drumKitStorage';
-import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { ChevronDown, Play } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { DRUM_VOICES } from '../constants/presets';
 import { usePlayheadSelector, type PlayheadPosition } from '../state/playhead';
-import { isBuiltInKit, type DrumHit, type DrumKitId, type DrumMidiNote, type DrumTrack, type Song } from '../types/song';
+import type { DrumHit, DrumMidiNote, DrumTrack, Song } from '../types/song';
 import { barTicks, uid } from '../utils/timing';
-import { cx } from './ui';
+import { Segmented, cx } from './ui';
 
 export type GridResolution = '1/8' | '1/16' | '1/16T' | '1/32';
 
@@ -26,58 +24,10 @@ interface DrumGridEditorProps {
   onAudition: (note: DrumMidiNote, velocity: number) => void;
   /** Touch layout: 44×44 px pads, tap-to-toggle and native pan scrolling. */
   touch?: boolean;
-  kitStatus: DrumKitStatus;
-  onKitChange: (kit: DrumKitId) => void;
-  customKits: CustomKitSummary[];
-  onManageKits: () => void;
-}
-
-function KitBadge({ status, custom }: { status: DrumKitStatus; custom: CustomKitSummary | null }) {
-  if (custom) {
-    return (
-      <span
-        className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2 text-[11px] font-semibold text-sky-200"
-        title={`${custom.pieces.length} of 10 pieces are custom samples; the rest use ${builtInKitLabel(custom.baseKit)}`}
-      >
-        <CheckCircle2 size={12} /> Custom kit · {custom.pieces.length}/10
-      </span>
-    );
-  }
-  if (status.state === 'machine') {
-    return (
-      <span
-        className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300"
-        title="Analogue-style drum machine, synthesised live"
-      >
-        <CheckCircle2 size={12} /> Drum Machine
-      </span>
-    );
-  }
-  if (status.state === 'ready') {
-    return (
-      <span
-        className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-2 text-[11px] font-semibold text-emerald-300"
-        title={`${status.source ? `${status.source}: ` : ''}${status.samples} recorded samples decoded${status.failed ? `, ${status.failed} failed (synth used for those)` : ''}`}
-      >
-        <CheckCircle2 size={12} /> Real Kit Loaded
-      </span>
-    );
-  }
-  if (status.state === 'loading' || status.state === 'idle') {
-    return (
-      <span className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-ink-600 px-2 text-[11px] text-mist-400">
-        <Loader2 size={12} className="animate-spin" /> Loading kit…
-      </span>
-    );
-  }
-  return (
-    <span
-      className="flex h-7 shrink-0 items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/10 px-2 text-[11px] text-amber-200"
-      title={status.reason}
-    >
-      <TriangleAlert size={12} /> Synth drums
-    </span>
-  );
+  /** Name of the kit on this track, shown on the kit button. */
+  kitLabel: string;
+  onOpenKits: () => void;
+  barMenu: ReactNode;
 }
 
 const VEL_H = 84;
@@ -95,17 +45,13 @@ export function DrumGridEditor({
   onChangeHits,
   onAudition,
   touch = false,
-  kitStatus,
-  onKitChange,
-  customKits,
-  onManageKits,
+  kitLabel,
+  onOpenKits,
+  barMenu,
 }: DrumGridEditorProps) {
-  const kitId = track.kit ?? 'rock';
-  const customKit = isBuiltInKit(kitId) ? null : (customKits.find((k) => k.id === kitId) ?? null);
-  const missingCustom = !isBuiltInKit(kitId) && !customKit;
   const CELL_W = touch ? 44 : 26;
   const ROW_H = touch ? 44 : 30;
-  const LABEL_W = touch ? 112 : 92;
+  const LABEL_W = touch ? 104 : 116;
   const scrollRef = useRef<HTMLDivElement>(null);
   const lastPointer = useRef<string>('mouse');
   const [resolution, setResolution] = useState<GridResolution>('1/16');
@@ -212,74 +158,36 @@ export function DrumGridEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ink-950">
-      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-ink-700 bg-ink-900 px-2 py-1.5">
-        <label className="flex items-center gap-1.5 text-[11px] font-bold tracking-widest text-mist-400 uppercase">
-          Kit
-          <select
-            aria-label="Drum kit"
-            value={kitId}
-            onChange={(e) => onKitChange(e.target.value as DrumKitId)}
-            className={cx(
-              'max-w-[15rem] rounded-lg border border-ink-600 bg-ink-800 px-2 text-xs font-medium tracking-normal text-zinc-100 normal-case outline-none',
-              touch ? 'h-11' : 'h-8',
-            )}
-          >
-            <optgroup label="Built-in Kits">
-              {DRUM_KITS.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.label} — {k.description}
-                </option>
-              ))}
-            </optgroup>
-            <optgroup label="My Custom Kits">
-              {customKits.map((k) => (
-                <option key={k.id} value={k.id}>
-                  {k.name} ({k.pieces.length}/10)
-                </option>
-              ))}
-              {missingCustom && (
-                <option value={kitId}>
-                  {track.kitName ?? 'Custom kit'} — not on this device (using {builtInKitLabel(track.kitBase ?? 'rock')})
-                </option>
-              )}
-            </optgroup>
-          </select>
-        </label>
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-ink-700 bg-ink-900 px-2 py-1.5" data-testid="drum-toolbar">
         <button
           type="button"
-          onClick={onManageKits}
+          onClick={onOpenKits}
+          title="Choose the drum kit"
           className={cx(
-            'flex shrink-0 items-center gap-1.5 rounded-lg border border-ink-600 bg-ink-800 px-2.5 text-xs font-semibold text-zinc-100 hover:bg-ink-700',
-            touch ? 'h-11 min-w-11' : 'h-8',
+            'flex shrink-0 items-center gap-2 rounded-lg bg-ink-800 pr-2 pl-3 text-[13px] font-medium text-zinc-100 ring-1 ring-inset ring-ink-700 hover:bg-ink-750',
+            touch ? 'h-11' : 'h-8',
           )}
         >
-          <Library size={14} /> Manage Kits
+          <span className="text-mist-400">Kit</span>
+          {kitLabel}
+          <ChevronDown size={14} className="text-mist-400" />
         </button>
-        <KitBadge status={kitStatus} custom={customKit} />
-        <span className="text-[11px] font-bold tracking-widest text-mist-400 uppercase">Grid</span>
-        <div className="flex rounded-lg border border-ink-600 bg-ink-800 p-0.5">
-          {(Object.keys(GRID_TICKS) as GridResolution[]).map((r) => (
-            <button
-              key={r}
-              type="button"
-              onClick={() => setResolution(r)}
-              className={cx(
-                'h-7 rounded-md px-2.5 font-mono text-xs',
-                r === resolution ? 'bg-rose-500 text-ink-950' : 'text-zinc-300 hover:bg-ink-700',
-              )}
-            >
-              {r}
-            </button>
-          ))}
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-mist-400">Grid</span>
+          <Segmented
+            ariaLabel="Grid resolution"
+            size={touch ? 'lg' : 'sm'}
+            value={resolution}
+            onChange={setResolution}
+            options={(Object.keys(GRID_TICKS) as GridResolution[]).map((r) => ({ value: r, label: r }))}
+          />
         </div>
-        <label className="flex items-center gap-2 text-[11px] text-mist-400 uppercase">
-          Velocity
-          <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" />
-          <span className="w-7 font-mono text-xs text-zinc-200">{velocity}</span>
+        <label className="flex items-center gap-2 text-xs text-mist-400" title="Velocity of new hits">
+          New hit velocity
+          <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" aria-label="New hit velocity" />
+          <span className="w-7 font-mono text-xs text-zinc-200 tabular-nums">{velocity}</span>
         </label>
-        <span className="ml-auto text-[11px] text-mist-400">
-          Click a cell to toggle · drag to paint · edit <b className="text-zinc-200">{laneInfo.name}</b> velocities below
-        </span>
+        <div className="ml-auto flex items-center">{barMenu}</div>
       </div>
 
       <div ref={scrollRef} className="touch-pan min-h-0 flex-1 overflow-auto overscroll-contain">
@@ -295,7 +203,7 @@ export function DrumGridEditor({
                 onClick={() => onSelectBar(bar.index)}
                 className={cx(
                   'mr-1.5 flex shrink-0 items-center gap-2 border-l-2 px-1.5 text-left font-mono text-[11px]',
-                  bar.index === selectedBar ? 'border-sky-400 bg-sky-500/15 text-sky-100' : 'border-ink-600 text-mist-400 hover:bg-ink-800',
+                  bar.index === selectedBar ? 'border-brand-500 bg-brand-500/10 text-zinc-50' : 'border-ink-600 text-mist-400 hover:bg-ink-800',
                 )}
                 style={{ width: cells * CELL_W, height: touch ? 36 : 28 }}
               >
@@ -312,27 +220,33 @@ export function DrumGridEditor({
             <div key={voice.note} className="flex" style={{ height: ROW_H }}>
               <div
                 className={cx(
-                  'sticky left-0 z-10 flex shrink-0 items-center gap-1 border-r border-b border-ink-700 px-1.5',
-                  voice.note === lane ? 'bg-ink-700' : 'bg-ink-900',
+                  'sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-b border-ink-700 px-1.5',
+                  voice.note === lane ? 'bg-ink-800' : 'bg-ink-900',
                 )}
                 style={{ width: LABEL_W }}
               >
                 <button
                   type="button"
-                  aria-label={`Audition ${voice.name}`}
+                  aria-label={`Play ${voice.name}`}
+                  title={`Play ${voice.name}`}
                   onClick={() => {
                     setLane(voice.note);
                     onAudition(voice.note, velocity);
                   }}
                   className={cx(
-                    'flex shrink-0 items-center justify-center rounded-md bg-ink-800 text-rose-300 hover:bg-rose-500 hover:text-ink-950 active:bg-rose-500',
-                    touch ? 'h-11 w-11 rounded-xl' : 'h-6 w-6',
+                    'flex shrink-0 items-center justify-center rounded-md text-mist-400 hover:bg-ink-700 hover:text-zinc-50 active:bg-brand-500 active:text-ink-950',
+                    touch ? 'h-10 w-8' : 'h-6 w-6',
                   )}
                 >
-                  <Play size={touch ? 15 : 11} />
+                  <Play size={touch ? 14 : 11} fill="currentColor" />
                 </button>
-                <button type="button" onClick={() => setLane(voice.note)} className="min-w-0 truncate text-left text-[11px] text-zinc-200">
-                  {voice.name}
+                <button
+                  type="button"
+                  onClick={() => setLane(voice.note)}
+                  title={`${voice.name}: select to edit its velocities below`}
+                  className={cx('min-w-0 flex-1 truncate text-left text-xs', voice.note === lane ? 'font-semibold text-zinc-50' : 'text-mist-300')}
+                >
+                  {touch ? voice.short : voice.name}
                 </button>
               </div>
               {bars.map(({ bar, cells }) => (
@@ -355,7 +269,7 @@ export function DrumGridEditor({
                         className={cx(
                           'drum-cell flex shrink-0 cursor-pointer items-center justify-center border-b border-ink-800',
                           beatStart ? 'border-l border-l-ink-600' : 'border-l border-l-ink-800',
-                          playing ? 'bg-emerald-500/20' : bar.index === selectedBar ? 'bg-ink-900' : 'bg-ink-950',
+                          playing ? 'bg-go-500/20' : bar.index === selectedBar ? 'bg-ink-900' : 'bg-ink-950',
                         )}
                         style={{ width: CELL_W, height: ROW_H }}
                       >
@@ -382,13 +296,13 @@ export function DrumGridEditor({
           ))}
 
           {/* Velocity editor for the selected lane */}
-          <div className="flex border-t-2 border-ink-600" style={{ height: VEL_H + 8 }}>
+          <div className="flex border-t border-ink-600" style={{ height: VEL_H + 8 }}>
             <div
-              className="sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-ink-700 bg-ink-900 px-2 text-[10px] text-mist-400 uppercase"
+              className="sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-ink-700 bg-ink-900 px-2 text-[11px] text-mist-400"
               style={{ width: LABEL_W }}
             >
               Velocity
-              <span className="text-[11px] font-semibold text-zinc-200 normal-case">{laneInfo.name}</span>
+              <span className="truncate text-xs font-semibold text-zinc-100">{laneInfo.name}</span>
             </div>
             <div
               className="flex touch-none items-end pt-2"

@@ -1,10 +1,11 @@
-import { ArrowRight, Copy, Download, Drum, FolderOpen, Guitar, Layers, Music2, Plus, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { TIME_SIGNATURE_OPTIONS } from '../constants/presets';
+import { ArrowRight, Copy, Download, Drum, FolderOpen, Guitar, Layers, MoreHorizontal, Music2, Plus, Trash2 } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { TEMPLATES, createBlankProject, createTemplate, type TemplateId } from '../data/templates';
+import { useIsMobile } from '../hooks/useMediaQuery';
 import type { RecentProject } from '../services/recentProjects';
-import { MAX_BPM, MIN_BPM, clampBpm, type Song, type TimeSigDenominator, type TimeSigNumerator } from '../types/song';
-import { cx } from './ui';
+import { isDrumTrack, type Song } from '../types/song';
+import { NewProjectDialog } from './studio/Dialogs';
+import { Button, Dialog, MenuButton, cx } from './ui';
 
 interface HomePageProps {
   recent: RecentProject[];
@@ -18,18 +19,11 @@ interface HomePageProps {
   onDeleteRecent: (id: string) => void;
 }
 
-const TEMPLATE_ICONS: Record<TemplateId, ReactNode> = {
-  'full-band': <Layers size={20} />,
-  'riff-sketchpad': <Guitar size={20} />,
-  'dual-harmony': <Music2 size={20} />,
-  'drum-groove': <Drum size={20} />,
-};
-
-const TEMPLATE_ACCENTS: Record<TemplateId, string> = {
-  'full-band': '#f97316',
-  'riff-sketchpad': '#eab308',
-  'dual-harmony': '#38bdf8',
-  'drum-groove': '#f43f5e',
+const TEMPLATE_ART: Record<TemplateId, { icon: ReactNode; from: string; to: string }> = {
+  'full-band': { icon: <Layers size={22} />, from: '#ff8a1f', to: '#e11d48' },
+  'riff-sketchpad': { icon: <Guitar size={22} />, from: '#facc15', to: '#ea580c' },
+  'dual-harmony': { icon: <Music2 size={22} />, from: '#38bdf8', to: '#6366f1' },
+  'drum-groove': { icon: <Drum size={22} />, from: '#f43f5e', to: '#a21caf' },
 };
 
 function relativeTime(ts: number): string {
@@ -43,92 +37,65 @@ function relativeTime(ts: number): string {
   return new Date(ts).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-function SectionTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+/** Tiny arrangement thumbnail: one row per track, filled where a bar has notes or hits. */
+function SongPreview({ song, className }: { song: Song; className?: string }) {
+  const rows = useMemo(() => {
+    const tracks = song.tracks.slice(0, 6);
+    return tracks.map((t) => {
+      const filled = new Set<number>();
+      if (isDrumTrack(t)) for (const h of t.hits) filled.add(h.barIndex);
+      else for (const b of t.beats) if (!b.isRest && b.notes.length > 0) filled.add(b.barIndex);
+      return { id: t.id, color: t.color, filled };
+    });
+  }, [song]);
+  const bars = Math.max(1, song.bars.length);
+  const rowH = 100 / Math.max(rows.length, 3);
   return (
-    <div className="mb-3 flex items-center justify-between gap-2">
-      <h2 className="text-xs font-bold tracking-[0.18em] text-mist-400 uppercase">{children}</h2>
-      {aside}
-    </div>
-  );
-}
-
-function NewProjectForm({ onCreate }: { onCreate: (song: Song) => void }) {
-  const [title, setTitle] = useState('');
-  const [bpmDraft, setBpmDraft] = useState('120');
-  const [ts, setTs] = useState('4/4');
-  const submit = () => {
-    const option = TIME_SIGNATURE_OPTIONS.find((o) => o.label === ts) ?? TIME_SIGNATURE_OPTIONS[0];
-    const parsed = Number.parseInt(bpmDraft, 10);
-    onCreate(
-      createBlankProject({
-        title: title || 'Untitled Song',
-        bpm: clampBpm(Number.isFinite(parsed) ? parsed : 120),
-        numerator: option.numerator as TimeSigNumerator,
-        denominator: option.denominator as TimeSigDenominator,
-      }),
-    );
-  };
-  return (
-    <form
-      className="grid grid-cols-2 gap-3 sm:grid-cols-[1fr_7rem_7rem_auto]"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
-    >
-      <label className="col-span-2 flex flex-col gap-1 sm:col-span-1">
-        <span className="text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Song title</span>
-        <input
-          value={title}
-          placeholder="Untitled Song"
-          onChange={(e) => setTitle(e.target.value)}
-          aria-label="New song title"
-          className="h-11 rounded-xl border border-ink-600 bg-ink-950 px-3 text-sm text-zinc-100 outline-none focus:border-sky-500"
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-[11px] font-semibold tracking-wider text-mist-400 uppercase">BPM</span>
-        <input
-          inputMode="numeric"
-          value={bpmDraft}
-          aria-label="New song BPM"
-          title={`${MIN_BPM}–${MAX_BPM} BPM`}
-          onChange={(e) => setBpmDraft(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
-          onBlur={() => {
-            const parsed = Number.parseInt(bpmDraft, 10);
-            setBpmDraft(String(clampBpm(Number.isFinite(parsed) ? parsed : 120)));
-          }}
-          className="h-11 rounded-xl border border-ink-600 bg-ink-950 px-3 font-mono text-sm text-zinc-100 outline-none focus:border-sky-500"
-        />
-      </label>
-      <label className="flex flex-col gap-1">
-        <span className="text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Time sig.</span>
-        <select
-          value={ts}
-          aria-label="New song time signature"
-          onChange={(e) => setTs(e.target.value)}
-          className="h-11 rounded-xl border border-ink-600 bg-ink-950 px-2 font-mono text-sm text-zinc-100 outline-none"
-        >
-          {TIME_SIGNATURE_OPTIONS.map((o) => (
-            <option key={o.label} value={o.label}>
-              {o.label}
-            </option>
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={cx('block', className)} aria-hidden>
+      {rows.map((r, i) => (
+        <g key={r.id}>
+          <rect x={0} y={i * rowH + rowH * 0.2} width={100} height={rowH * 0.6} fill="#ffffff" fillOpacity={0.03} rx={1} />
+          {[...r.filled].map((b) => (
+            <rect key={b} x={(b / bars) * 100} y={i * rowH + rowH * 0.2} width={Math.max(0.8, 100 / bars - 0.4)} height={rowH * 0.6} fill={r.color} fillOpacity={0.75} />
           ))}
-        </select>
-      </label>
-      <button
-        type="submit"
-        className="col-span-2 flex h-11 items-center justify-center gap-1.5 self-end rounded-xl bg-orange-500 px-5 text-sm font-bold text-ink-950 hover:bg-orange-400 sm:col-span-1"
-      >
-        <Plus size={16} /> Create
-      </button>
-    </form>
+        </g>
+      ))}
+    </svg>
   );
 }
 
-function RecentCard({
+function TemplateCard({ id, name, description, tracks, onOpen }: { id: TemplateId; name: string; description: string; tracks: string[]; onOpen: () => void }) {
+  const art = TEMPLATE_ART[id];
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-testid={`template-${id}`}
+      className="group flex w-64 shrink-0 flex-col overflow-hidden rounded-2xl bg-ink-900 text-left ring-1 ring-ink-700 transition hover:ring-ink-500 sm:w-auto"
+    >
+      <div className="relative flex h-20 items-end p-3" style={{ background: `linear-gradient(135deg, ${art.from}, ${art.to})` }}>
+        <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-black/25 text-white">{art.icon}</span>
+        <ArrowRight size={18} className="absolute top-3 right-3 text-white/80 opacity-0 transition-opacity group-hover:opacity-100" />
+      </div>
+      <div className="flex flex-1 flex-col gap-1.5 p-3">
+        <span className="text-sm font-semibold text-zinc-50">{name}</span>
+        <span className="line-clamp-2 text-xs leading-snug text-mist-400">{description}</span>
+        <span className="mt-auto flex flex-wrap gap-1 pt-1">
+          {tracks.map((t) => (
+            <span key={t} className="rounded-md bg-ink-800 px-1.5 py-0.5 text-[11px] text-mist-300">
+              {t}
+            </span>
+          ))}
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function RecentItem({
   project,
   isCurrent,
+  list,
   onOpen,
   onDuplicate,
   onExport,
@@ -136,202 +103,202 @@ function RecentCard({
 }: {
   project: RecentProject;
   isCurrent: boolean;
+  list: boolean;
   onOpen: () => void;
   onDuplicate: () => void;
   onExport: () => void;
   onDelete: () => void;
 }) {
-  const [confirming, setConfirming] = useState(false);
   const { song } = project;
-  const shown = song.tracks.slice(0, 5);
-  const action = 'flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-xl border border-ink-600 bg-ink-800 px-3 text-xs font-medium text-zinc-200 hover:bg-ink-700';
-  return (
-    <article className="flex flex-col gap-3 rounded-2xl border border-ink-700 bg-ink-900 p-4 transition-colors hover:border-ink-500">
-      <button type="button" onClick={onOpen} className="flex flex-col items-start gap-1 text-left">
-        <div className="flex w-full items-center gap-2">
-          <h3 className="min-w-0 flex-1 truncate text-base font-bold text-zinc-100">{song.title || 'Untitled'}</h3>
-          {isCurrent && <span className="rounded-full bg-emerald-500/20 px-2 py-0.5 text-[10px] font-bold text-emerald-300 uppercase">Open</span>}
-        </div>
-        <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-mist-400">
-          <span>{Math.round(song.bpm)} BPM</span>
-          <span>
-            {song.bars.length} bar{song.bars.length === 1 ? '' : 's'}
+  const meta = `${song.tracks.length} track${song.tracks.length === 1 ? '' : 's'} · ${Math.round(song.bpm)} BPM · ${song.bars.length} bar${song.bars.length === 1 ? '' : 's'}`;
+  const menu = (
+    <MenuButton
+      label={`${song.title || 'Untitled'} options`}
+      icon={MoreHorizontal}
+      size={list ? 'lg' : 'md'}
+      items={[
+        { label: 'Duplicate', icon: Copy, onSelect: onDuplicate },
+        { label: 'Export project file (.json)', icon: Download, onSelect: onExport },
+        { separator: true },
+        { label: 'Delete', icon: Trash2, danger: true, onSelect: onDelete },
+      ]}
+    />
+  );
+  if (list) {
+    return (
+      <div className="flex items-center gap-3 rounded-xl bg-ink-900 p-2 pr-1 ring-1 ring-ink-700">
+        <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <span className="h-14 w-20 shrink-0 overflow-hidden rounded-lg bg-ink-950 p-1.5 ring-1 ring-ink-800">
+            <SongPreview song={song} className="h-full w-full" />
           </span>
-          <span>{relativeTime(project.updatedAt)}</span>
-        </div>
-      </button>
-      <div className="flex flex-wrap gap-1.5">
-        {shown.map((t) => (
-          <span
-            key={t.id}
-            className="flex max-w-[9rem] items-center gap-1.5 rounded-full border border-ink-600 bg-ink-950 px-2 py-0.5 text-[11px] text-zinc-300"
-          >
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: t.color }} />
-            <span className="truncate">{t.name}</span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-2">
+              <span className="truncate text-sm font-semibold text-zinc-50">{song.title || 'Untitled'}</span>
+              {isCurrent && <span className="shrink-0 rounded-full bg-go-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-go-400">Open</span>}
+            </span>
+            <span className="block truncate text-xs text-mist-400">{meta}</span>
+            <span className="block text-xs text-mist-500">{relativeTime(project.updatedAt)}</span>
           </span>
-        ))}
-        {song.tracks.length > shown.length && (
-          <span className="rounded-full border border-ink-600 px-2 py-0.5 text-[11px] text-mist-400">+{song.tracks.length - shown.length}</span>
-        )}
+        </button>
+        {menu}
       </div>
-      {confirming ? (
-        <div className="flex items-center gap-2">
-          <span className="flex-1 text-xs text-rose-200">Delete this project from recents?</span>
-          <button type="button" className={action} onClick={() => setConfirming(false)}>
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="flex h-11 items-center justify-center rounded-xl bg-rose-500 px-3 text-xs font-bold text-ink-950 hover:bg-rose-400"
-            onClick={onDelete}
-          >
-            Delete
-          </button>
-        </div>
-      ) : (
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={onOpen}
-            className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-sky-500 px-3 text-xs font-bold text-ink-950 hover:bg-sky-400"
-          >
-            Open <ArrowRight size={14} />
-          </button>
-          <button type="button" className={action} onClick={onDuplicate} title="Duplicate" aria-label={`Duplicate ${song.title}`}>
-            <Copy size={14} />
-          </button>
-          <button type="button" className={action} onClick={onExport} title="Export .json" aria-label={`Export ${song.title} as JSON`}>
-            <Download size={14} />
-          </button>
-          <button
-            type="button"
-            className={cx(action, 'hover:border-rose-500/50 hover:text-rose-300')}
-            onClick={() => setConfirming(true)}
-            title="Delete"
-            aria-label={`Delete ${song.title}`}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-      )}
-    </article>
+    );
+  }
+  return (
+    <div className="group flex flex-col overflow-hidden rounded-2xl bg-ink-900 ring-1 ring-ink-700 transition hover:ring-ink-500">
+      <button type="button" onClick={onOpen} className="block h-28 bg-ink-950 p-3 text-left" aria-label={`Open ${song.title || 'Untitled'}`}>
+        <SongPreview song={song} className="h-full w-full" />
+      </button>
+      <div className="flex items-start gap-2 p-3 pr-2">
+        <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
+          <span className="flex items-center gap-2">
+            <span className="truncate text-sm font-semibold text-zinc-50">{song.title || 'Untitled'}</span>
+            {isCurrent && <span className="shrink-0 rounded-full bg-go-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-go-400">Open</span>}
+          </span>
+          <span className="block truncate text-xs text-mist-400">{meta}</span>
+          <span className="block text-xs text-mist-500">Edited {relativeTime(project.updatedAt)}</span>
+        </button>
+        {menu}
+      </div>
+    </div>
   );
 }
 
-export function HomePage({
-  recent,
-  currentSong,
-  onContinue,
-  onOpenSong,
-  onOpenFile,
-  onDuplicateRecent,
-  onExportRecent,
-  onDeleteRecent,
-}: HomePageProps) {
+export function HomePage({ recent, currentSong, onContinue, onOpenSong, onOpenFile, onDuplicateRecent, onExportRecent, onDeleteRecent }: HomePageProps) {
+  const isMobile = useIsMobile();
+  const [newOpen, setNewOpen] = useState(false);
+  const [toDelete, setToDelete] = useState<RecentProject | null>(null);
+
   return (
-    <div className="touch-pan h-full overflow-y-auto bg-ink-950">
-      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 py-6 sm:px-6 sm:py-10">
-        <header className="flex flex-wrap items-center gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-orange-400 to-rose-600 text-xl font-black text-ink-950">
+    <div className="touch-pan h-full overflow-y-auto bg-ink-950" data-testid="home">
+      <div className="mx-auto flex max-w-6xl flex-col gap-8 px-4 pt-5 pb-10 sm:px-8 sm:pt-8">
+        <header className="flex flex-wrap items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-400 to-danger-500 text-lg font-black text-ink-950" aria-hidden>
             R
           </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="text-2xl font-black tracking-tight text-zinc-50 sm:text-3xl">RiffForge Studio</h1>
-            <p className="text-sm text-mist-400">Tablature, drive pedals and rock drums — write the riff before it slips away.</p>
+          <div className="mr-auto min-w-0">
+            <h1 className="text-xl font-bold tracking-tight text-zinc-50 sm:text-2xl">RiffForge Studio</h1>
+            <p className="text-xs text-mist-400 sm:text-sm">Write riffs, tabs and drum parts</p>
           </div>
-          {currentSong && (
-            <button
-              type="button"
-              onClick={onContinue}
-              className="flex h-11 items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 px-4 text-sm font-semibold text-emerald-200 hover:bg-emerald-500/25"
-            >
-              Continue “{currentSong.title || 'Untitled'}” <ArrowRight size={16} />
-            </button>
-          )}
+          <Button icon={FolderOpen} size="lg" onClick={onOpenFile} testId="open-file" title="Open a RiffForge .json project or a Guitar Pro / MusicXML file">
+            {isMobile ? 'Open' : 'Open file…'}
+          </Button>
         </header>
 
-        <section className="grid gap-6 lg:grid-cols-[1.6fr_1fr]">
-          <div className="rounded-2xl border border-ink-700 bg-ink-900/60 p-4 sm:p-5">
-            <SectionTitle>Start new project</SectionTitle>
-            <NewProjectForm onCreate={onOpenSong} />
-            <div className="mt-5 mb-2 text-[11px] font-semibold tracking-wider text-mist-400 uppercase">Starter templates</div>
-            <div className="grid gap-2.5 sm:grid-cols-2">
-              {TEMPLATES.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => onOpenSong(createTemplate(t.id))}
-                  className="group flex min-h-11 items-start gap-3 rounded-xl border border-ink-700 bg-ink-900 p-3 text-left transition-colors hover:border-ink-500 hover:bg-ink-800"
-                >
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl"
-                    style={{ backgroundColor: `${TEMPLATE_ACCENTS[t.id]}22`, color: TEMPLATE_ACCENTS[t.id] }}
-                  >
-                    {TEMPLATE_ICONS[t.id]}
-                  </span>
-                  <span className="flex min-w-0 flex-col gap-1">
-                    <span className="flex items-center gap-1.5 text-sm font-bold text-zinc-100">
-                      {t.name}
-                      <ArrowRight size={14} className="opacity-0 transition-opacity group-hover:opacity-100" />
-                    </span>
-                    <span className="text-xs leading-snug text-mist-400">{t.description}</span>
-                    <span className="mt-0.5 flex flex-wrap gap-1">
-                      {t.tracks.map((name) => (
-                        <span key={name} className="rounded-md bg-ink-800 px-1.5 py-0.5 text-[10px] text-zinc-300">
-                          {name}
-                        </span>
-                      ))}
-                    </span>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </div>
+        {currentSong && (
+          <button
+            type="button"
+            onClick={onContinue}
+            data-testid="continue"
+            className="flex items-center gap-3 rounded-2xl bg-ink-900 p-3 text-left ring-1 ring-ink-700 transition hover:ring-brand-500"
+          >
+            <span className="h-12 w-16 shrink-0 overflow-hidden rounded-lg bg-ink-950 p-1 ring-1 ring-ink-800">
+              <SongPreview song={currentSong} className="h-full w-full" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-mist-400">Continue working on</span>
+              <span className="block truncate text-base font-semibold text-zinc-50">{currentSong.title || 'Untitled'}</span>
+            </span>
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-500 text-ink-950">
+              <ArrowRight size={18} />
+            </span>
+          </button>
+        )}
 
-          <div className="flex flex-col gap-4 rounded-2xl border border-ink-700 bg-ink-900/60 p-4 sm:p-5">
-            <SectionTitle>Open project file</SectionTitle>
-            <p className="text-sm text-mist-400">
-              Open a RiffForge <span className="font-mono text-zinc-300">.json</span> song, or a Guitar Pro file:{' '}
-              <span className="font-mono text-zinc-300">.gp</span> (Guitar Pro 7 &amp; 8), <span className="font-mono text-zinc-300">.gpx</span>,{' '}
-              <span className="font-mono text-zinc-300">.gp5</span>, <span className="font-mono text-zinc-300">.gp4</span>,{' '}
-              <span className="font-mono text-zinc-300">.gp3</span> or MusicXML.
-            </p>
+        <section aria-labelledby="new-heading">
+          <h2 id="new-heading" className="mb-3 text-base font-semibold text-zinc-50">
+            New project
+          </h2>
+          <div className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-5">
             <button
               type="button"
-              onClick={onOpenFile}
-              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-dashed border-ink-500 bg-ink-950 text-sm font-semibold text-zinc-100 hover:border-sky-500 hover:text-sky-200"
+              onClick={() => setNewOpen(true)}
+              data-testid="new-empty"
+              className="flex w-44 shrink-0 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-ink-600 p-4 text-center transition hover:border-brand-500 hover:bg-ink-900 sm:w-auto"
             >
-              <FolderOpen size={18} /> Open song or Guitar Pro file…
+              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-ink-800 text-zinc-50">
+                <Plus size={22} />
+              </span>
+              <span className="text-sm font-semibold text-zinc-50">Empty project</span>
+              <span className="text-xs text-mist-400">Guitar, bass and drums, your tempo</span>
             </button>
-            <p className="text-xs text-mist-400">
-              Projects you work on are saved automatically on this device and appear under Recent Projects.
-            </p>
+            {TEMPLATES.map((t) => (
+              <TemplateCard key={t.id} id={t.id} name={t.name} description={t.description} tracks={t.tracks} onOpen={() => onOpenSong(createTemplate(t.id))} />
+            ))}
           </div>
         </section>
 
-        <section>
-          <SectionTitle aside={<span className="text-xs text-mist-400">{recent.length} saved on this device</span>}>Recent projects</SectionTitle>
+        <section aria-labelledby="recent-heading">
+          <div className="mb-3 flex items-baseline gap-2">
+            <h2 id="recent-heading" className="text-base font-semibold text-zinc-50">
+              Recent
+            </h2>
+            <span className="text-xs text-mist-500">{recent.length > 0 ? `${recent.length} on this device` : ''}</span>
+          </div>
           {recent.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-ink-600 p-8 text-center text-sm text-mist-400">
-              No recent projects yet — start one above and it will be auto-saved here.
+            <div className="rounded-2xl border border-dashed border-ink-700 px-6 py-10 text-center">
+              <p className="text-sm text-mist-300">No projects yet</p>
+              <p className="mt-1 text-xs text-mist-500">Start one above. Everything you write is saved on this device automatically.</p>
             </div>
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className={cx('grid gap-3', isMobile ? 'grid-cols-1 gap-2' : 'sm:grid-cols-2 lg:grid-cols-4')}>
               {recent.map((p) => (
-                <RecentCard
+                <RecentItem
                   key={p.song.id}
                   project={p}
+                  list={isMobile}
                   isCurrent={currentSong?.id === p.song.id}
                   onOpen={() => (currentSong?.id === p.song.id ? onContinue() : onOpenSong(p.song))}
                   onDuplicate={() => onDuplicateRecent(p.song.id)}
                   onExport={() => onExportRecent(p.song)}
-                  onDelete={() => onDeleteRecent(p.song.id)}
+                  onDelete={() => setToDelete(p)}
                 />
               ))}
             </div>
           )}
         </section>
+
+        <p className="text-center text-xs text-mist-500">
+          Opens RiffForge projects (.json), Guitar Pro 3–8 (.gp, .gpx, .gp5, .gp4, .gp3) and MusicXML. Projects are saved automatically on this device.
+        </p>
       </div>
+
+      <NewProjectDialog
+        open={newOpen}
+        onClose={() => setNewOpen(false)}
+        onCreate={(v) => {
+          setNewOpen(false);
+          onOpenSong(createBlankProject(v));
+        }}
+      />
+      <Dialog
+        open={toDelete !== null}
+        title="Delete project?"
+        onClose={() => setToDelete(null)}
+        width="sm"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button size="lg" onClick={() => setToDelete(null)}>
+              Keep
+            </Button>
+            <Button
+              size="lg"
+              variant="danger"
+              icon={Trash2}
+              onClick={() => {
+                if (toDelete) onDeleteRecent(toDelete.song.id);
+                setToDelete(null);
+              }}
+            >
+              Delete
+            </Button>
+          </div>
+        }
+      >
+        <p className="text-sm text-mist-300">
+          “{toDelete?.song.title || 'Untitled'}” will be removed from this device. Export it first if you want to keep a copy.
+        </p>
+      </Dialog>
     </div>
   );
 }
