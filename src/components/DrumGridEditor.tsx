@@ -246,7 +246,7 @@ export function DrumGridEditor({
                   title={`${voice.name}: select to edit its velocities below`}
                   className={cx('min-w-0 flex-1 truncate text-left text-xs', voice.note === lane ? 'font-semibold text-zinc-50' : 'text-mist-300')}
                 >
-                  {touch ? voice.short : voice.name}
+                  {voice.name}
                 </button>
               </div>
               {bars.map(({ bar, cells }) => (

@@ -55,6 +55,9 @@ jobs:
           node scripts/ci-smoke-test.mjs nonce ci-smoke-nonce.png
           node scripts/ci-smoke-test.mjs fixed ci-smoke-fixed.png
 
+      - name: UI test - drives the real interface on desktop and phone
+        run: node scripts/ci-ui-test.mjs
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
