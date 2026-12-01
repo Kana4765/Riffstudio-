@@ -61,6 +61,22 @@ jobs:
           name: smoke-test-screenshots
           path: ci-smoke-*.png
 
+      - name: Screenshots of every screen (phone, tablet, desktop) for design review
+        if: always() && github.event_name == 'push' && !startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/ci-screenshots.mjs screens || true
+          # Publish to the ci-screens branch (one folder per branch) so they can be reviewed without artifacts.
+          branch="${GITHUB_REF_NAME//\//-}"
+          git config user.name "github-actions"; git config user.email "github-actions@users.noreply.github.com"
+          rm -rf /tmp/pub && mkdir -p /tmp/pub && cd /tmp/pub && git init -q
+          git fetch -q --depth 1 "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" ci-screens && git checkout -q FETCH_HEAD || git checkout -q --orphan ci-screens
+          rm -rf "$branch" && mkdir -p "$branch" && cp "$GITHUB_WORKSPACE"/screens/* "$branch"/
+          echo "${GITHUB_SHA}" > "$branch/SHA"
+          git add -A && git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit -qm "Screens for ${GITHUB_SHA}" || true
+          git push -q --force "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/ci-screens
+
   windows:
     name: Windows (.exe / .msi)
     needs: web
