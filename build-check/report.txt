@@ -1,0 +1,22 @@
+ok    phone-01-home.png
+ok    phone-02-home-scrolled.png
+ok    phone-03-studio-tab.png
+ok    phone-04-more-menu.png
+ok    phone-05-mixer-sheet.png
+ok    phone-06-fx-sheet.png
+ok    phone-07-drums.png
+ok    phone-08-kit-manager.png
+ok    phone-09-add-track.png
+FAIL  phone-10-home-with-recent.png: locator.click: Timeout 5000ms exceeded.
+ok    desktop-01-home.png
+ok    desktop-02-studio-tab.png
+ok    desktop-03-drums.png
+ok    desktop-04-kit-manager.png
+ok    desktop-05-add-track.png
+FAIL  desktop-06-home-with-recent.png: locator.click: Timeout 5000ms exceeded.
+ok    tablet-01-home.png
+ok    tablet-02-studio-tab.png
+ok    tablet-03-drums.png
+ok    tablet-04-kit-manager.png
+ok    tablet-05-add-track.png
+FAIL  tablet-06-home-with-recent.png: locator.click: Timeout 5000ms exceeded.
