@@ -7,6 +7,7 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
+  type Ref,
   type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
@@ -84,7 +85,7 @@ interface IconButtonProps {
   testId?: string;
   /** Show the label next to the icon. */
   showLabel?: boolean;
-  buttonRef?: RefObject<HTMLButtonElement | null>;
+  buttonRef?: Ref<HTMLButtonElement>;
   ariaHasPopup?: boolean;
   ariaExpanded?: boolean;
 }
