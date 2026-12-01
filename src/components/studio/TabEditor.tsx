@@ -135,16 +135,30 @@ interface StringStripProps {
   barMenu: ReactNode;
   keypadOpen: boolean;
   onToggleKeypad: () => void;
+  /** One row (phones in landscape). */
+  inline?: boolean;
 }
 
 /** Phone header above the tab: the strings of the cursor beat (tap to pick a string) and the tuning. */
-export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions, onSelectString, onTuningChange, barMenu, keypadOpen, onToggleKeypad }: StringStripProps) {
+export function StringStrip({
+  track,
+  cursor,
+  beat,
+  pendingDigits,
+  tuningOptions,
+  onSelectString,
+  onTuningChange,
+  barMenu,
+  keypadOpen,
+  onToggleKeypad,
+  inline,
+}: StringStripProps) {
   const byString = new Map<number, TabNote>((beat?.notes ?? []).map((n) => [n.stringIndex, n]));
   return (
-    <div className="flex shrink-0 flex-col gap-1.5 border-b border-ink-700 bg-ink-900 px-2 py-2">
-      <div className="flex items-center gap-2">
+    <div className={cx('flex shrink-0 gap-1.5 border-b border-ink-700 bg-ink-900 px-2 py-1.5', inline ? 'flex-row-reverse items-center' : 'flex-col')}>
+      <div className="flex shrink-0 items-center gap-2">
         <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: track.color }} />
-        <span className="min-w-0 flex-1 truncate text-xs text-mist-300">
+        <span className={cx('min-w-0 truncate text-xs text-mist-300', inline ? 'hidden' : 'flex-1')}>
           Bar {cursor.barIndex + 1} · Beat {cursor.position + 1}
           {!beat && <span className="text-mist-500"> · new</span>}
         </span>
@@ -164,7 +178,7 @@ export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions,
         {barMenu}
         <IconButton icon={Grid3x3} label={keypadOpen ? 'Hide keypad' : 'Show keypad'} active={keypadOpen} size="md" onClick={onToggleKeypad} testId="toggle-keypad" />
       </div>
-      <div className="no-scrollbar flex gap-1 overflow-x-auto" role="radiogroup" aria-label="String">
+      <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto" role="radiogroup" aria-label="String">
         {track.tuning.map((_, i) => {
           const s = i + 1;
           const note = byString.get(s);
@@ -197,6 +211,8 @@ export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions,
 interface KeypadProps extends EditorActions {
   /** Pad the bottom for the Android navigation bar (only when the keypad is the bottom-most element). */
   safeBottom?: boolean;
+  /** Two rows instead of three (wide screens). */
+  wide?: boolean;
   rhythm: EditorRhythmState;
   note: TabNote | undefined;
   currentFret: number | null;
@@ -228,6 +244,47 @@ export function NoteKeypad(p: KeypadProps) {
     </button>
   );
 
+  const modeRow = (
+    <>
+      <Segmented
+        ariaLabel="Keypad mode"
+        size="lg"
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: 'rhythm', label: 'Rhythm' },
+          { value: 'technique', label: 'Technique' },
+        ]}
+      />
+      <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
+        {mode === 'rhythm' ? (
+          <>
+            {DURATIONS.map((d) => (
+              <Chip key={d} size="lg" active={p.rhythm.duration === d} onClick={() => p.onDuration(d)} title={DURATION_NAMES[d]}>
+                {DURATION_LABELS[d]}
+              </Chip>
+            ))}
+            <Chip size="lg" active={p.rhythm.dotted} onClick={p.onDotted} title="Dotted">
+              Dot
+            </Chip>
+            <Chip size="lg" active={p.rhythm.triplet} onClick={p.onTriplet} title="Triplet">
+              3
+            </Chip>
+            <Chip size="lg" active={p.rhythm.isRest} onClick={p.onRest} title="Rest">
+              Rest
+            </Chip>
+          </>
+        ) : (
+          TECHNIQUES.map((t) => (
+            <Chip key={t.flag} size="lg" active={Boolean(p.note?.[t.flag])} onClick={() => p.onFlag(t.flag)} title={t.name} disabled={!p.note}>
+              {t.label}
+            </Chip>
+          ))
+        )}
+      </div>
+    </>
+  );
+
   return (
     <div className={cx('shrink-0 border-t border-ink-700 bg-ink-900 px-2 pt-2 pb-2', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
@@ -249,53 +306,21 @@ export function NoteKeypad(p: KeypadProps) {
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-1">
-          {pad('Previous beat', () => p.onMove('left'), <ChevronLeft size={20} />)}
-          {pad('String up', () => p.onMove('up'), <ChevronUp size={20} />)}
-          {pad('String down', () => p.onMove('down'), <ChevronDown size={20} />)}
-          {pad('Next beat', () => p.onMove('right'), <ChevronRight size={20} />)}
-          <div className="flex-1" />
-          {pad('Insert beat', p.onInsert, <CornerDownLeft size={19} />)}
-          {pad('Delete', p.onDelete, <Delete size={19} />, 'text-danger-400')}
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Segmented
-            ariaLabel="Keypad mode"
-            size="lg"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'rhythm', label: 'Rhythm' },
-              { value: 'technique', label: 'Technique' },
-            ]}
-          />
-          <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto">
-            {mode === 'rhythm' ? (
-              <>
-                {DURATIONS.map((d) => (
-                  <Chip key={d} size="lg" active={p.rhythm.duration === d} onClick={() => p.onDuration(d)} title={DURATION_NAMES[d]}>
-                    {DURATION_LABELS[d]}
-                  </Chip>
-                ))}
-                <Chip size="lg" active={p.rhythm.dotted} onClick={p.onDotted} title="Dotted">
-                  Dot
-                </Chip>
-                <Chip size="lg" active={p.rhythm.triplet} onClick={p.onTriplet} title="Triplet">
-                  3
-                </Chip>
-                <Chip size="lg" active={p.rhythm.isRest} onClick={p.onRest} title="Rest">
-                  Rest
-                </Chip>
-              </>
-            ) : (
-              TECHNIQUES.map((t) => (
-                <Chip key={t.flag} size="lg" active={Boolean(p.note?.[t.flag])} onClick={() => p.onFlag(t.flag)} title={t.name} disabled={!p.note}>
-                  {t.label}
-                </Chip>
-              ))
-            )}
+        <div className={cx('flex items-center gap-1', p.wide ? 'flex-nowrap' : 'flex-wrap')}>
+          <div className="flex shrink-0 items-center gap-1">
+            {pad('Previous beat', () => p.onMove('left'), <ChevronLeft size={20} />)}
+            {pad('String up', () => p.onMove('up'), <ChevronUp size={20} />)}
+            {pad('String down', () => p.onMove('down'), <ChevronDown size={20} />)}
+            {pad('Next beat', () => p.onMove('right'), <ChevronRight size={20} />)}
+          </div>
+          {p.wide ? <div className="mx-1 h-8 w-px shrink-0 bg-ink-700" /> : <div className="flex-1" />}
+          {p.wide && modeRow}
+          <div className={cx('flex shrink-0 items-center gap-1', p.wide && 'ml-1')}>
+            {pad('Insert beat', p.onInsert, <CornerDownLeft size={19} />)}
+            {pad('Delete', p.onDelete, <Delete size={19} />, 'text-danger-400')}
           </div>
         </div>
+        {!p.wide && <div className="flex items-center gap-1.5">{modeRow}</div>}
       </div>
     </div>
   );

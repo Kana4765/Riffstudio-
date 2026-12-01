@@ -171,6 +171,8 @@ export default function App() {
   const isMobile = useIsMobile();
   const coarse = useCoarsePointer();
   const roomyPhone = useMediaQuery('(min-width: 400px)');
+  /** Phone in landscape: less than 500px tall. */
+  const short = useMediaQuery('(max-height: 499px)');
   const [view, setView] = useState<View>('home');
   const [projectOpen, setProjectOpen] = useState(false);
   const [recent, setRecent] = useState<RecentProject[]>(() => listRecentProjects());
@@ -798,7 +800,7 @@ export default function App() {
       role="status"
       className={cx(
         'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-xl py-2.5 pr-2 pl-4 text-sm shadow-2xl ring-1',
-        view === 'studio' && isMobile ? 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
+        view === 'studio' && isMobile ? (short ? 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
         toast.kind === 'error' ? 'bg-[#3b1219] text-rose-100 ring-danger-500/50' : 'bg-ink-800 text-zinc-100 ring-ink-600',
       )}
       style={{ transform: 'translateX(-50%)' }}
@@ -944,6 +946,7 @@ export default function App() {
           barMenu={barMenu('md')}
           keypadOpen={keypadOpen}
           onToggleKeypad={() => setKeypadOpen((o) => !o)}
+          inline={short}
         />
       ) : (
         <TabToolbar
@@ -970,6 +973,7 @@ export default function App() {
       {keypadOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
+          wide={!isMobile || short}
           rhythm={rhythm}
           note={cursorNote}
           currentFret={cursorNote?.fret ?? null}
@@ -1114,9 +1118,15 @@ export default function App() {
     ];
     return (
       <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
-        <header className="flex h-14 shrink-0 items-center gap-0.5 border-b border-ink-700 bg-ink-900 px-1">
+        <header className={cx('flex shrink-0 items-center gap-0.5 border-b border-ink-700 bg-ink-900 px-1', short ? 'h-12' : 'h-14')}>
           <IconButton icon={ChevronLeft} label="Projects" onClick={goHome} size="lg" testId="nav-projects" />
           <div className="min-w-0 flex-1">{titleButton}</div>
+          {short && (
+            <div className="flex shrink-0 items-center gap-2 px-2">
+              {transportEl('md')}
+              {lcdEl(true)}
+            </div>
+          )}
           <IconButton icon={Undo2} label="Undo" onClick={history.undo} disabled={!history.canUndo} size="lg" />
           <IconButton icon={Redo2} label="Redo" onClick={history.redo} disabled={!history.canRedo} size="lg" />
           <MenuButton
@@ -1143,10 +1153,12 @@ export default function App() {
           {mobileTab === 'mixer' && mixer}
         </main>
 
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-t border-ink-700 bg-ink-900 px-2">
-          {transportEl('lg', !roomyPhone)}
-          {lcdEl(true)}
-        </div>
+        {!short && (
+          <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-t border-ink-700 bg-ink-900 px-2">
+            {transportEl('lg', !roomyPhone)}
+            {lcdEl(true)}
+          </div>
+        )}
         <nav aria-label="Studio" className="safe-bottom flex shrink-0 border-t border-ink-700 bg-ink-900">
           {NAV.map(({ id, label, icon: Icon }) => {
             const selected = mobileTab === id;
@@ -1157,9 +1169,13 @@ export default function App() {
                 onClick={() => setMobileTab(id)}
                 aria-current={selected ? 'page' : undefined}
                 data-testid={`tab-${id}`}
-                className={cx('flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium', selected ? 'text-brand-400' : 'text-mist-400')}
+                className={cx(
+                  'flex flex-1 items-center justify-center font-medium',
+                  short ? 'h-11 flex-row gap-2 text-xs' : 'h-14 flex-col gap-1 text-[11px]',
+                  selected ? 'text-brand-400' : 'text-mist-400',
+                )}
               >
-                <Icon size={20} strokeWidth={selected ? 2.4 : 2} />
+                <Icon size={short ? 18 : 20} strokeWidth={selected ? 2.4 : 2} />
                 {label}
               </button>
             );
