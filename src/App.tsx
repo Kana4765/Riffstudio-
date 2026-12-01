@@ -187,8 +187,10 @@ export default function App() {
   const [loop, setLoop] = useState(false);
   const [metronome, setMetronome] = useState(false);
   const [speed, setSpeed] = useState(1);
-  // Touch devices start with the note keypad open.
-  const [keypadOpen, setKeypadOpen] = useState(() => window.matchMedia?.('(pointer: coarse)').matches ?? false);
+  // Touch devices and phone layouts start with the note keypad open.
+  const [keypadOpen, setKeypadOpen] = useState(
+    () => (window.matchMedia?.('(pointer: coarse)').matches || window.matchMedia?.('(max-width: 767px), (max-height: 499px)').matches) ?? false,
+  );
   const [addOpen, setAddOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [renameProjectOpen, setRenameProjectOpen] = useState(false);
@@ -940,6 +942,8 @@ export default function App() {
             if (n) audition(s, n.fret);
           }}
           barMenu={barMenu('md')}
+          keypadOpen={keypadOpen}
+          onToggleKeypad={() => setKeypadOpen((o) => !o)}
         />
       ) : (
         <TabToolbar
@@ -963,7 +967,7 @@ export default function App() {
         />
       )}
       <TabViewer song={song} track={pitchedTrack} cursor={cursor} isPlaying={transport === 'playing'} onSelect={selectBeat} />
-      {(isMobile || keypadOpen) && (
+      {keypadOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
           rhythm={rhythm}

@@ -133,10 +133,12 @@ interface StringStripProps {
   onSelectString: (s: number) => void;
   onTuningChange: (preset: string) => void;
   barMenu: ReactNode;
+  keypadOpen: boolean;
+  onToggleKeypad: () => void;
 }
 
 /** Phone header above the tab: the strings of the cursor beat (tap to pick a string) and the tuning. */
-export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions, onSelectString, onTuningChange, barMenu }: StringStripProps) {
+export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions, onSelectString, onTuningChange, barMenu, keypadOpen, onToggleKeypad }: StringStripProps) {
   const byString = new Map<number, TabNote>((beat?.notes ?? []).map((n) => [n.stringIndex, n]));
   return (
     <div className="flex shrink-0 flex-col gap-1.5 border-b border-ink-700 bg-ink-900 px-2 py-2">
@@ -160,6 +162,7 @@ export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions,
           ))}
         </select>
         {barMenu}
+        <IconButton icon={Grid3x3} label={keypadOpen ? 'Hide keypad' : 'Show keypad'} active={keypadOpen} size="md" onClick={onToggleKeypad} testId="toggle-keypad" />
       </div>
       <div className="no-scrollbar flex gap-1 overflow-x-auto" role="radiogroup" aria-label="String">
         {track.tuning.map((_, i) => {

@@ -61,6 +61,7 @@ const steps = (await import(resolve('scripts/screens-tour.mjs'))).default({ wait
 
 await tour('phone', { viewport: { width: 412, height: 915 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps.phone);
 await tour('desktop', { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 }, steps.desktop);
+await tour('landscape', { viewport: { width: 915, height: 412 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps.landscape ?? []);
 await tour('tablet', { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, hasTouch: true }, steps.tablet ?? steps.desktop);
 
 writeFileSync(join(outDir, 'report.txt'), report.join('\n') + '\n');

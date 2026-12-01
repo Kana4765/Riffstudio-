@@ -15,9 +15,9 @@ export function useMediaQuery(query: string): boolean {
   return matches;
 }
 
-/** Phone-sized layout (< 768px wide). */
+/** Phone layout: narrower than 768px, or a phone in landscape (less than 500px tall). */
 export function useIsMobile(): boolean {
-  return useMediaQuery('(max-width: 767px)');
+  return useMediaQuery('(max-width: 767px), (max-height: 499px)');
 }
 
 /** Touch-first device (Android phones/tablets). */

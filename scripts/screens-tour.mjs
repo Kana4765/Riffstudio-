@@ -45,6 +45,15 @@ export default ({ waitTab }) => {
         await id(page, 'nav-projects');
       }],
     ],
+    landscape: [
+      ['tracks', openBand],
+      ['editor', async (page) => {
+        await id(page, 'tab-edit');
+        await waitTab(page);
+      }],
+      ['editor-no-keypad', async (page) => id(page, 'toggle-keypad')],
+      ['mixer', async (page) => id(page, 'tab-mixer')],
+    ],
     desktop: [
       ['home', async () => {}],
       ['studio', async (page) => {
