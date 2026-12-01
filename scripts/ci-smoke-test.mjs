@@ -184,10 +184,16 @@ if (ok && mode === 'fixed') {
       console.log(
         `[smoke:${mode}] mix ${kit.padEnd(7)} drums ${balance >= 0 ? '+' : ''}${balance.toFixed(1)} dB vs rhythm guitars | ` +
           m.stems.map((s) => `${s.name} ${s.loudness.toFixed(1)}`).join(', ') +
-          ` | mix ${m.mixPreLimiter.toFixed(1)} -> ${m.mixPostLimiter.toFixed(1)} after limiter (drums add ${m.drumsPostLimiter.toFixed(1)}), peak ${m.peak.toFixed(2)}`,
+          ` | mix ${m.mixPreLimiter.toFixed(1)} -> ${m.mixPostLimiter.toFixed(1)} after limiter (drums add ${m.drumsPostLimiter.toFixed(1)}), limiter avg ${m.limiterAvgGr.toFixed(1)} dB / p95 ${m.limiterP95Gr.toFixed(1)} dB, peak ${m.peak.toFixed(2)}`,
       );
       // Drums should sit just under the pair of rhythm guitars (rock mix balance), for every kit.
       if (balance < -4 || balance > 0.5) mixOk = false;
+    }
+    for (const g of [0.6, 0.45, 0.3]) {
+      const m = await page.evaluate(([k, mg]) => window.__riffforgeMixTest(k, mg), ['rock', g]);
+      console.log(
+        `[smoke:${mode}] master ${g}: mix -> ${m.mixPostLimiter.toFixed(1)} after limiter (drums add ${m.drumsPostLimiter.toFixed(1)}), limiter avg ${m.limiterAvgGr.toFixed(1)} dB / p95 ${m.limiterP95Gr.toFixed(1)} dB`,
+      );
     }
     console.log(`[smoke:${mode}] mix balance: ${mixOk ? 'drums sit level with the guitars' : 'FAILED'}`);
     ok = mixOk;

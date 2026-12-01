@@ -143,6 +143,8 @@ class TrackChannel {
 }
 
 const SAFETY_PREGAIN = 0.5;
+/** Master gain into the limiter. */
+export const MASTER_GAIN = 0.8;
 
 /** Unity gain below -1 dBFS, then a smooth tanh knee that never exceeds ±0.98. */
 function createSafetyClipCurve(samples = 4096) {
@@ -221,9 +223,13 @@ function firstBeatOfNextBar(song: Song, track: PitchedTrack, barIndex: number) {
 }
 
 /** Master bus: gain -> limiter -> safety clipper -> destination. Tracks connect to `master`. */
-export function createMasterBus(ctx: BaseAudioContext, destination: AudioNode): { master: GainNode; limiter: DynamicsCompressorNode } {
+export function createMasterBus(
+  ctx: BaseAudioContext,
+  destination: AudioNode,
+  gain = MASTER_GAIN,
+): { master: GainNode; limiter: DynamicsCompressorNode } {
   const master = ctx.createGain();
-  master.gain.value = 0.8;
+  master.gain.value = gain;
   const limiter = ctx.createDynamicsCompressor();
   limiter.threshold.value = -8;
   limiter.knee.value = 2;

@@ -5,9 +5,9 @@ import './index.css';
 
 // CI audio self-test hook (see scripts/ci-smoke-test.mjs); not loaded in normal use.
 if (window.location.search.includes('selftest')) {
-  const w = window as unknown as { __riffforgeSelfTest: () => Promise<unknown>; __riffforgeMixTest: (kit?: string) => Promise<unknown> };
+  const w = window as unknown as { __riffforgeSelfTest: () => Promise<unknown>; __riffforgeMixTest: (kit?: string, masterGain?: number) => Promise<unknown> };
   w.__riffforgeSelfTest = async () => (await import('./audio/selfTest')).runSelfTest();
-  w.__riffforgeMixTest = async (kit) => (await import('./audio/selfTest')).measureMix(kit as never);
+  w.__riffforgeMixTest = async (kit, masterGain) => (await import('./audio/selfTest')).measureMix(kit as never, masterGain);
 }
 
 const container = document.getElementById('root');
