@@ -99,6 +99,16 @@ export function DrumGridEditor({
     }
   }, [playBar, LABEL_W]);
 
+  // Bring the selected bar into view (e.g. after choosing it in the Tracks view).
+  useEffect(() => {
+    const sc = scrollRef.current;
+    const header = sc?.querySelector<HTMLElement>(`[data-bar-header="${selectedBar}"]`);
+    if (!sc || !header) return;
+    const left = header.offsetLeft - LABEL_W;
+    const right = header.offsetLeft + header.offsetWidth;
+    if (left < sc.scrollLeft || right > sc.scrollLeft + sc.clientWidth) sc.scrollTo({ left: Math.max(0, left - 8), behavior: 'smooth' });
+  }, [selectedBar, LABEL_W, resolution]);
+
   const applyCell = (barIndex: number, cell: number, note: DrumMidiNote, mode: 'add' | 'remove' | 'toggle', stroke?: string) => {
     const existing = cellHits.get(cellKey(barIndex, note, cell)) ?? [];
     const effective = mode === 'toggle' ? (existing.length > 0 ? 'remove' : 'add') : mode;

@@ -124,6 +124,11 @@ const Lane = memo(function Lane({ track, bars, g, height, active }: { track: Tra
   const muted = track.muted;
   return (
     <svg width={g.total} height={height} className="block" aria-hidden>
+      <g fill="#262930">
+        {g.starts.map((x, i) => (
+          <rect key={i} x={x} y={0} width={1} height={height} />
+        ))}
+      </g>
       {shape.regions.map((r, i) => (
         <rect
           key={i}
@@ -295,14 +300,6 @@ export function Arrangement(props: ArrangementProps) {
                   onClick={(e) => onLaneClick(e, track.id)}
                   data-lane={track.id}
                 >
-                  {/* Bar grid */}
-                  {g.starts.map((x, i) => (
-                    <div
-                      key={i}
-                      className={cx('pointer-events-none absolute top-0 bottom-0 border-l', i === selectedBar ? 'border-brand-500/40 bg-brand-500/[0.06]' : 'border-ink-800')}
-                      style={{ left: x, width: g.widths[i] }}
-                    />
-                  ))}
                   <div className="pointer-events-none absolute inset-0">
                     <Lane track={track} bars={song.bars} g={g} height={laneH} active={active} />
                   </div>
@@ -335,6 +332,10 @@ export function Arrangement(props: ArrangementProps) {
           </div>
 
           <div className="pointer-events-none absolute top-0 bottom-0" style={{ left: headerW }}>
+            <div
+              className="absolute border-x border-brand-500/30 bg-brand-500/[0.06]"
+              style={{ left: g.starts[selectedBar] ?? 0, width: g.widths[selectedBar] ?? 0, top: rulerH, height: song.tracks.length * laneH }}
+            />
             <PlayheadLine g={g} height={contentH} />
           </div>
         </div>

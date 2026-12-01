@@ -192,6 +192,8 @@ export function StringStrip({ track, cursor, beat, pendingDigits, tuningOptions,
 }
 
 interface KeypadProps extends EditorActions {
+  /** Pad the bottom for the Android navigation bar (only when the keypad is the bottom-most element). */
+  safeBottom?: boolean;
   rhythm: EditorRhythmState;
   note: TabNote | undefined;
   currentFret: number | null;
@@ -224,7 +226,7 @@ export function NoteKeypad(p: KeypadProps) {
   );
 
   return (
-    <div className="safe-bottom shrink-0 border-t border-ink-700 bg-ink-900 px-2 pt-2 pb-2" data-testid="note-keypad">
+    <div className={cx('shrink-0 border-t border-ink-700 bg-ink-900 px-2 pt-2 pb-2', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
       <div className="mx-auto flex max-w-5xl flex-col gap-2">
         <div ref={strip} className="touch-pan no-scrollbar flex gap-1 overflow-x-auto" role="group" aria-label="Fret">
           {FRETS.map((f) => (

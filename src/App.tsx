@@ -194,9 +194,15 @@ export default function App() {
   const [renameProjectOpen, setRenameProjectOpen] = useState(false);
   const [renameTrackId, setRenameTrackId] = useState<string | null>(null);
   const [colorTrackId, setColorTrackId] = useState<string | null>(null);
-  const [zoom, setZoom] = useState(() => Math.round(readNumber(ZOOM_KEY, 3)));
+  const [zoom, setZoom] = useState(() => Math.round(readNumber(ZOOM_KEY, isMobile ? 2 : 3)));
   const [arrangeHeight, setArrangeHeight] = useState(() => readNumber(ARRANGE_HEIGHT_KEY, 0));
   const [arrangeCollapsed, setArrangeCollapsed] = useState(false);
+  const [viewportH, setViewportH] = useState(() => window.innerHeight);
+  useEffect(() => {
+    const onResize = () => setViewportH(window.innerHeight);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingDigits, setPendingDigits] = useState('');
   const digitBuffer = useRef<{ value: string; time: number; key: string } | null>(null);
@@ -959,6 +965,7 @@ export default function App() {
       <TabViewer song={song} track={pitchedTrack} cursor={cursor} isPlaying={transport === 'playing'} onSelect={selectBeat} />
       {(isMobile || keypadOpen) && (
         <NoteKeypad
+          safeBottom={!isMobile}
           rhythm={rhythm}
           note={cursorNote}
           currentFret={cursorNote?.fret ?? null}
@@ -1162,8 +1169,8 @@ export default function App() {
   // ------------------------------------------------------------ desktop / tablet layout
   const rulerAndRows = 30 + 44 + (song.tracks.length + 1) * (touch ? 60 : 52) + 2;
   // The touch keypad needs room, so the tracks area starts smaller when it is open.
-  const autoH = Math.min(rulerAndRows, Math.round(window.innerHeight * (keypadOpen && lowerTab === 'edit' && pitchedTrack ? 0.26 : 0.38)));
-  const arrangeH = arrangeCollapsed ? 44 : arrangeHeight > 0 ? Math.min(arrangeHeight, window.innerHeight - 260) : autoH;
+  const autoH = Math.min(rulerAndRows, Math.round(viewportH * (keypadOpen && lowerTab === 'edit' && pitchedTrack ? 0.26 : 0.38)));
+  const arrangeH = arrangeCollapsed ? 44 : arrangeHeight > 0 ? Math.max(120, Math.min(arrangeHeight, viewportH - 260)) : autoH;
   const LOWER: { id: LowerTab; label: string }[] = [
     { id: 'edit', label: 'Editor' },
     { id: 'sound', label: isDrumTrack(activeTrack) ? 'Kit' : 'Sound' },
