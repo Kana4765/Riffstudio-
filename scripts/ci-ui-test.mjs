@@ -257,6 +257,17 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     check(await page.getByTestId('kit-picker').isVisible(), 'with Drums selected, the Kit tab shows the kit picker');
   });
 
+  await step('back button', async () => {
+    await page.getByTestId('more-menu').tap();
+    await page.evaluate(() => window.history.back());
+    await page.waitForTimeout(300);
+    check((await page.getByTestId('export-gp').count()) === 0 && (await page.getByTestId('project-title').isVisible()), 'Back closes the open menu first');
+    await page.evaluate(() => window.history.back());
+    await page.waitForTimeout(300);
+    check(await page.getByTestId('home').isVisible(), 'Back again returns to the project list');
+    await page.getByTestId('continue').tap();
+  });
+
   await step('back to projects', async () => {
     await page.getByTestId('nav-projects').tap();
     check(await page.getByText('Phone Song').first().isVisible(), 'the project appears under Recent');

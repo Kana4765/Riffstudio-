@@ -166,7 +166,7 @@ export function StringStrip({
           aria-label="Tuning"
           value={tuningOptions.includes(track.tuningPreset) ? track.tuningPreset : 'custom'}
           onChange={(e) => onTuningChange(e.target.value)}
-          className={cx(selectClass, 'h-9 max-w-40 text-xs')}
+          className={cx(selectClass, 'h-9 max-w-36 text-xs')}
         >
           {!tuningOptions.includes(track.tuningPreset) && <option value="custom">{track.tuningPreset}</option>}
           {tuningOptions.map((t) => (

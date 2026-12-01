@@ -344,7 +344,27 @@ export default function App() {
     setAddOpen(false);
     refreshRecent();
     setView('home');
+    // Drop the history entry added when the studio opened (see the back-button handling below).
+    if ((window.history.state as { rf?: string } | null)?.rf === 'studio') window.history.back();
   }, [engine, flushAutosave, refreshRecent]);
+
+  // Android back button / browser back: close the open sheet or dialog first, then leave the studio.
+  const goHomeRef = useRef(goHome);
+  goHomeRef.current = goHome;
+  useEffect(() => {
+    if (view !== 'studio') return;
+    window.history.pushState({ rf: 'studio' }, '');
+    const onPop = () => {
+      if (document.querySelector('[aria-modal="true"], [role="dialog"]')) {
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        window.history.pushState({ rf: 'studio' }, '');
+        return;
+      }
+      goHomeRef.current();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [view]);
 
   // ---------------------------------------------------------------- song-level actions
   const updatePitched = useCallback(
