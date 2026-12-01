@@ -171,6 +171,26 @@ if (ok && mode === 'fixed') {
     ok = false;
   }
 }
+// Mix balance: bounce the demo song offline, every track alone and all together, with each drum kit.
+if (ok && mode === 'fixed') {
+  try {
+    const power = (xs) => 10 * Math.log10(xs.reduce((s, x) => s + 10 ** (x / 10), 0));
+    for (const kit of ['rock', 'metal', 'jazz', 'pop', 'electro']) {
+      const m = await page.evaluate((k) => window.__riffforgeMixTest(k), kit);
+      const drums = m.stems.find((s) => s.kind === 'drums');
+      const guitars = power(m.stems.filter((s) => /Rhythm/.test(s.name)).map((s) => s.loudness));
+      const balance = drums.loudness - guitars;
+      console.log(
+        `[smoke:${mode}] mix ${kit.padEnd(7)} drums ${balance >= 0 ? '+' : ''}${balance.toFixed(1)} dB vs rhythm guitars | ` +
+          m.stems.map((s) => `${s.name} ${s.loudness.toFixed(1)}`).join(', ') +
+          ` | mix ${m.mixPreLimiter.toFixed(1)} -> ${m.mixPostLimiter.toFixed(1)} after limiter, peak ${m.peak.toFixed(2)}`,
+      );
+    }
+  } catch (err) {
+    console.log(`[smoke:${mode}] mix test failed: ${err instanceof Error ? err.message.split('\n')[0] : err}`);
+    ok = false;
+  }
+}
 await page.screenshot({ path: shot, fullPage: false });
 for (const p of problems.slice(0, 15)) console.log(`[smoke:${mode}]   ${p}`);
 await browser.close();

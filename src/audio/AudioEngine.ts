@@ -22,7 +22,7 @@ const SCHEDULE_AHEAD = 0.1;
 /** Start offset so the first events are never scheduled in the past (s). */
 const START_OFFSET = 0.06;
 
-type BarEvent =
+export type BarEvent =
   | {
       kind: 'string';
       tick: number;
@@ -55,6 +55,19 @@ export interface PlaybackPosition {
 }
 
 export type TransportState = 'stopped' | 'playing' | 'paused';
+
+/**
+ * Extra gain on drum tracks so a kit sits level with distorted guitars at equal fader settings. Drums are
+ * transient (low average level, high peaks) while distorted guitars are dense, so without it the drums sound
+ * buried. CI measures the stems of the demo song to keep this balanced (see audio/selfTest.ts).
+ */
+export const DRUM_CHANNEL_GAIN = 1;
+
+/** Fader curve: track volume 0–1 -> linear gain (plus the drum-channel lift). */
+export function channelGain(track: Track): number {
+  const fader = Math.pow(Math.max(0, Math.min(1, track.volume)), 1.6);
+  return isDrumTrack(track) ? fader * DRUM_CHANNEL_GAIN : fader;
+}
 
 class TrackChannel {
   readonly input: GainNode;
@@ -90,7 +103,7 @@ class TrackChannel {
   apply(ctx: AudioContext, track: Track, audible: boolean, immediate = false): void {
     this.audible = audible;
     const t = ctx.currentTime;
-    const vol = audible ? Math.pow(Math.max(0, Math.min(1, track.volume)), 1.6) : 0;
+    const vol = audible ? channelGain(track) : 0;
     const pan = Math.max(-1, Math.min(1, track.pan));
     if (immediate) {
       this.volume.gain.value = vol;
@@ -147,7 +160,88 @@ function createSafetyClipCurve(samples = 4096) {
   return curve;
 }
 
-function stringInstrument(track: PitchedTrack): StringInstrument {
+/** Every note, drum hit and metronome click of one bar, in ticks from the bar start (sorted). */
+export function compileBarEvents(song: Song, barIndex: number): BarEvent[] {
+  const bar = song.bars[barIndex];
+  if (!bar) return [];
+  const events: BarEvent[] = [];
+  const length = barTicks(bar);
+
+  const step = bar.denominator === 8 ? PPQ / 2 : PPQ;
+  for (let t = 0; t < length; t += step) events.push({ kind: 'click', tick: t, accent: t === 0 });
+
+  for (const track of song.tracks) {
+    if (isDrumTrack(track)) {
+      for (const hit of track.hits) {
+        if (hit.barIndex !== barIndex || hit.tickOffset >= length) continue;
+        events.push({ kind: 'drum', tick: hit.tickOffset, trackId: track.id, midiNote: hit.midiNote, velocity: hit.velocity });
+      }
+      continue;
+    }
+    const layout = layoutBar(track, bar);
+    const fitting = layout.beats.filter((b) => b.fits);
+    const ties = tieExtensions(track, song.bars);
+    fitting.forEach((lb, i) => {
+      if (lb.beat.isRest) return;
+      for (const note of lb.beat.notes) {
+        if (note.stringIndex < 1 || note.stringIndex > track.tuning.length) continue;
+        // Tied notes don't re-pick: the first note of the chain already sustains through them.
+        if (note.tied) continue;
+        const midi = note.harmonic ? harmonicPitch(track, note) : notePitch(track, note);
+        let slideSemis = 0;
+        if (note.slide) {
+          const nextBeat = fitting[i + 1]?.beat ?? firstBeatOfNextBar(song, track, barIndex);
+          const target = nextBeat?.notes.find((n) => n.stringIndex === note.stringIndex);
+          slideSemis = target ? target.fret - note.fret : -Math.min(5, note.fret);
+        }
+        events.push({
+          kind: 'string',
+          tick: lb.startTick,
+          trackId: track.id,
+          stringKey: `${track.id}:${note.stringIndex}`,
+          durationTicks: beatTicks(lb.beat) + (ties.get(`${lb.beat.id}:${note.stringIndex}`) ?? 0),
+          midi,
+          velocity: note.palmMute ? 0.78 : note.hammerOn ? 0.6 : 0.92,
+          palmMute: note.palmMute,
+          hammerOn: note.hammerOn,
+          harmonic: note.harmonic,
+          bend: note.bend,
+          slideSemis,
+        });
+      }
+    });
+  }
+  return events.sort((a, b) => a.tick - b.tick);
+}
+
+function firstBeatOfNextBar(song: Song, track: PitchedTrack, barIndex: number) {
+  const next = song.bars[barIndex + 1];
+  if (!next) return undefined;
+  return layoutBar(track, next).beats.find((b) => b.fits)?.beat;
+}
+
+/** Master bus: gain -> limiter -> safety clipper -> destination. Tracks connect to `master`. */
+export function createMasterBus(ctx: BaseAudioContext, destination: AudioNode): { master: GainNode; limiter: DynamicsCompressorNode } {
+  const master = ctx.createGain();
+  master.gain.value = 0.8;
+  const limiter = ctx.createDynamicsCompressor();
+  limiter.threshold.value = -8;
+  limiter.knee.value = 2;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.16;
+  // DynamicsCompressorNode is not a brick-wall: a transparent soft-knee safety clipper after it catches the
+  // few fast transients (kick/snare attacks) that overshoot, so the output never exceeds 0 dBFS.
+  const safetyIn = ctx.createGain();
+  safetyIn.gain.value = SAFETY_PREGAIN;
+  const safety = ctx.createWaveShaper();
+  safety.curve = createSafetyClipCurve();
+  safety.oversample = '2x';
+  master.connect(limiter).connect(safetyIn).connect(safety).connect(destination);
+  return { master, limiter };
+}
+
+export function stringInstrument(track: PitchedTrack): StringInstrument {
   if (track.instrumentType === 'bass') return 'bass';
   if (track.instrumentType === 'acoustic-guitar') return 'acoustic';
   return 'electric';
@@ -213,22 +307,7 @@ export class AudioEngine {
   private ensureContext(): AudioContext {
     if (this.ctx) return this.ctx;
     const ctx = new AudioContext({ latencyHint: 'interactive' });
-    const master = ctx.createGain();
-    master.gain.value = 0.8;
-    const limiter = ctx.createDynamicsCompressor();
-    limiter.threshold.value = -8;
-    limiter.knee.value = 2;
-    limiter.ratio.value = 20;
-    limiter.attack.value = 0.002;
-    limiter.release.value = 0.16;
-    // DynamicsCompressorNode is not a brick-wall: a transparent soft-knee safety clipper after it catches the
-    // few fast transients (kick/snare attacks) that overshoot, so the output never exceeds 0 dBFS.
-    const safetyIn = ctx.createGain();
-    safetyIn.gain.value = SAFETY_PREGAIN;
-    const safety = ctx.createWaveShaper();
-    safety.curve = createSafetyClipCurve();
-    safety.oversample = '2x';
-    master.connect(limiter).connect(safetyIn).connect(safety).connect(ctx.destination);
+    const { master, limiter } = createMasterBus(ctx, ctx.destination);
     const clickBus = ctx.createGain();
     clickBus.gain.value = 0.8;
     clickBus.connect(limiter);
@@ -371,62 +450,7 @@ export class AudioEngine {
   }
 
   private compileBar(song: Song, barIndex: number): BarEvent[] {
-    const bar = song.bars[barIndex];
-    if (!bar) return [];
-    const events: BarEvent[] = [];
-    const length = barTicks(bar);
-
-    const step = bar.denominator === 8 ? PPQ / 2 : PPQ;
-    for (let t = 0; t < length; t += step) events.push({ kind: 'click', tick: t, accent: t === 0 });
-
-    for (const track of song.tracks) {
-      if (isDrumTrack(track)) {
-        for (const hit of track.hits) {
-          if (hit.barIndex !== barIndex || hit.tickOffset >= length) continue;
-          events.push({ kind: 'drum', tick: hit.tickOffset, trackId: track.id, midiNote: hit.midiNote, velocity: hit.velocity });
-        }
-        continue;
-      }
-      const layout = layoutBar(track, bar);
-      const fitting = layout.beats.filter((b) => b.fits);
-      const ties = tieExtensions(track, song.bars);
-      fitting.forEach((lb, i) => {
-        if (lb.beat.isRest) return;
-        for (const note of lb.beat.notes) {
-          if (note.stringIndex < 1 || note.stringIndex > track.tuning.length) continue;
-          // Tied notes don't re-pick: the first note of the chain already sustains through them.
-          if (note.tied) continue;
-          const midi = note.harmonic ? harmonicPitch(track, note) : notePitch(track, note);
-          let slideSemis = 0;
-          if (note.slide) {
-            const nextBeat = fitting[i + 1]?.beat ?? this.firstBeatOfNextBar(song, track, barIndex);
-            const target = nextBeat?.notes.find((n) => n.stringIndex === note.stringIndex);
-            slideSemis = target ? target.fret - note.fret : -Math.min(5, note.fret);
-          }
-          events.push({
-            kind: 'string',
-            tick: lb.startTick,
-            trackId: track.id,
-            stringKey: `${track.id}:${note.stringIndex}`,
-            durationTicks: beatTicks(lb.beat) + (ties.get(`${lb.beat.id}:${note.stringIndex}`) ?? 0),
-            midi,
-            velocity: note.palmMute ? 0.78 : note.hammerOn ? 0.6 : 0.92,
-            palmMute: note.palmMute,
-            hammerOn: note.hammerOn,
-            harmonic: note.harmonic,
-            bend: note.bend,
-            slideSemis,
-          });
-        }
-      });
-    }
-    return events.sort((a, b) => a.tick - b.tick);
-  }
-
-  private firstBeatOfNextBar(song: Song, track: PitchedTrack, barIndex: number) {
-    const next = song.bars[barIndex + 1];
-    if (!next) return undefined;
-    return layoutBar(track, next).beats.find((b) => b.fits)?.beat;
+    return compileBarEvents(song, barIndex);
   }
 
   // ------------------------------------------------------------------------------------------

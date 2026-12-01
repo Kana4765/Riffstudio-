@@ -1,7 +1,11 @@
-import { BUILT_IN_DRUM_KIT_IDS, DRUM_NOTES, type BuiltInDrumKitId } from '../types/song';
+import { createDemoSong } from '../data/demoSong';
+import { BUILT_IN_DRUM_KIT_IDS, DRUM_NOTES, PPQ, isDrumTrack, type BuiltInDrumKitId, type Song, type Track } from '../types/song';
+import { barTicks, getBarTempo } from '../utils/timing';
+import { channelGain, compileBarEvents, createMasterBus, stringInstrument } from './AudioEngine';
 import { drumSampler, type DrumKitStatus } from './DrumSampler';
 import { ElectroKit } from './ElectroKit';
-import { DrumBus, SynthKit } from './Synthesizers';
+import { GuitarFxChain } from './GuitarFxChain';
+import { DrumBus, SynthKit, calibrateFeedbackLoop, type VoiceHandle } from './Synthesizers';
 
 /**
  * Renders every built-in kit offline (one hit per piece) and measures it. Loaded only when the page URL contains
@@ -56,4 +60,127 @@ export async function runSelfTest(): Promise<KitMeasurement[]> {
   const out: KitMeasurement[] = [];
   for (const kit of BUILT_IN_DRUM_KIT_IDS) out.push(await measureKit(kit));
   return out;
+}
+
+// ---------------------------------------------------------------------------------------------- mix balance
+
+export interface MixMeasurement {
+  /** K-weighted loudness of each track on its own, after its fader (dB, stereo power sum). */
+  stems: { name: string; kind: 'drums' | 'pitched'; loudness: number; peak: number }[];
+  /** Loudness of the full mix before and after the master limiter, and the output peak. */
+  mixPreLimiter: number;
+  mixPostLimiter: number;
+  peak: number;
+}
+
+/** Offline bounce of `tracks` of a song, mirroring AudioEngine's routing and event dispatch. */
+async function bounce(song: Song, tracks: Track[], withMaster: boolean): Promise<AudioBuffer> {
+  let seconds = 1.5;
+  song.bars.forEach((bar, i) => (seconds += (barTicks(bar) * 60) / (getBarTempo(song, i) * PPQ)));
+  const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
+  // K-weighting (ITU-R BS.1770 approximation): +4 dB high shelf and a 38 Hz highpass.
+  const shelf = ctx.createBiquadFilter();
+  shelf.type = 'highshelf';
+  shelf.frequency.value = 1681;
+  shelf.gain.value = 4;
+  const hp = ctx.createBiquadFilter();
+  hp.type = 'highpass';
+  hp.frequency.value = 38;
+  hp.Q.value = 0.5;
+  shelf.connect(hp).connect(ctx.destination);
+  const sum = ctx.createGain();
+  sum.connect(withMaster ? createMasterBus(ctx, shelf).master : shelf);
+
+  const synth = new SynthKit(ctx);
+  synth.setLoopCalibration(await calibrateFeedbackLoop(SR));
+  const electro = new ElectroKit(ctx);
+  const inputs = new Map<string, AudioNode>();
+  const drumOuts = new Map<string, DrumBus>();
+  for (const track of tracks) {
+    const fader = ctx.createGain();
+    fader.gain.value = channelGain(track);
+    const pan = ctx.createStereoPanner();
+    pan.pan.value = track.pan;
+    fader.connect(pan).connect(sum);
+    if (isDrumTrack(track)) {
+      const bus = new DrumBus(ctx);
+      bus.setCharacter(drumSampler.baseKitOf(track.kit ?? 'rock', track.kitBase));
+      bus.output.connect(fader);
+      drumOuts.set(track.id, bus);
+      await drumSampler.ensureKit(track.kit ?? 'rock', track.kitBase);
+    } else {
+      const fx = new GuitarFxChain(ctx, track.fxChain);
+      fx.output.connect(fader);
+      inputs.set(track.id, fx.input);
+    }
+  }
+  const strings = new Map<string, VoiceHandle>();
+  const openHats = new Map<string, VoiceHandle>();
+  let barStart = 0.05;
+  song.bars.forEach((bar, barIndex) => {
+    const spt = 60 / (getBarTempo(song, barIndex) * PPQ);
+    for (const ev of compileBarEvents(song, barIndex)) {
+      if (ev.kind === 'click') continue;
+      const track = tracks.find((t) => t.id === ev.trackId);
+      if (!track) continue;
+      const time = barStart + ev.tick * spt;
+      if (ev.kind === 'drum') {
+        const bus = drumOuts.get(ev.trackId);
+        if (!bus || !isDrumTrack(track)) continue;
+        if (ev.midiNote === 42 || ev.midiNote === 46) openHats.get(ev.trackId)?.release(time);
+        const kit = track.kit ?? 'rock';
+        const voice =
+          drumSampler.play(ctx, bus.out, ev.midiNote, ev.velocity, time, kit, track.kitBase) ??
+          (drumSampler.baseKitOf(kit, track.kitBase) === 'electro' ? electro : synth).playDrum(bus.out, ev.midiNote, ev.velocity, time);
+        if (ev.midiNote === 46) openHats.set(ev.trackId, voice);
+        continue;
+      }
+      const dest = inputs.get(ev.trackId);
+      if (!dest || isDrumTrack(track)) continue;
+      const duration = ev.durationTicks * spt;
+      strings.get(ev.stringKey)?.release(time);
+      const glide = ev.bend
+        ? { semitones: 2, start: time + duration * 0.08, end: time + duration * 0.4 }
+        : ev.slideSemis !== 0
+          ? { semitones: ev.slideSemis, start: time + duration * 0.45, end: time + duration * 0.92 }
+          : undefined;
+      const o = { time, duration: ev.palmMute ? Math.min(duration, 0.2) : duration, midi: ev.midi, velocity: ev.velocity, palmMute: ev.palmMute, glide };
+      const voice =
+        track.instrumentType === 'synth'
+          ? synth.playKeys(dest, o)
+          : synth.playString(dest, { ...o, hammerOn: ev.hammerOn, harmonic: ev.harmonic, instrument: stringInstrument(track) });
+      strings.set(ev.stringKey, voice);
+    }
+    barStart += barTicks(bar) * spt;
+  });
+  return ctx.startRendering();
+}
+
+function loudness(buf: AudioBuffer): { loudness: number; peak: number } {
+  let ms = 0;
+  let peak = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    let s = 0;
+    for (const x of d) {
+      s += x * x;
+      peak = Math.max(peak, Math.abs(x));
+    }
+    ms += s / d.length;
+  }
+  return { loudness: 10 * Math.log10(ms + 1e-12), peak };
+}
+
+/** Bounces the demo song (and each of its tracks alone) to measure the drums against the other instruments. */
+export async function measureMix(kit: BuiltInDrumKitId = 'rock'): Promise<MixMeasurement> {
+  const song = createDemoSong();
+  song.tracks = song.tracks.map((t) => (isDrumTrack(t) ? { ...t, kit } : t));
+  const stems: MixMeasurement['stems'] = [];
+  for (const t of song.tracks) {
+    const m = loudness(await bounce(song, [t], false));
+    stems.push({ name: t.name, kind: isDrumTrack(t) ? 'drums' : 'pitched', ...m });
+  }
+  const pre = loudness(await bounce(song, song.tracks, false));
+  const post = loudness(await bounce(song, song.tracks, true));
+  return { stems, mixPreLimiter: pre.loudness, mixPostLimiter: post.loudness, peak: post.peak };
 }
