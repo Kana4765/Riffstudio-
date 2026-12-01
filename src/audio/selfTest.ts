@@ -1,7 +1,7 @@
 import { createDemoSong } from '../data/demoSong';
 import { BUILT_IN_DRUM_KIT_IDS, DRUM_NOTES, PPQ, isDrumTrack, type BuiltInDrumKitId, type Song, type Track } from '../types/song';
 import { barTicks, getBarTempo } from '../utils/timing';
-import { MASTER_GAIN, channelGain, compileBarEvents, createMasterBus, stringInstrument } from './AudioEngine';
+import { MASTER_GAIN, MASTER_LIMITER, channelGain, compileBarEvents, createMasterBus, stringInstrument, type LimiterSettings } from './AudioEngine';
 import { drumSampler, type DrumKitStatus } from './DrumSampler';
 import { ElectroKit } from './ElectroKit';
 import { GuitarFxChain } from './GuitarFxChain';
@@ -67,19 +67,23 @@ export async function runSelfTest(): Promise<KitMeasurement[]> {
 export interface MixMeasurement {
   /** K-weighted loudness of each track on its own, after its fader (dB, stereo power sum). */
   stems: { name: string; kind: 'drums' | 'pitched'; loudness: number; peak: number }[];
-  /** Loudness of the full mix before and after the master limiter, and the output peak. */
-  mixPreLimiter: number;
+  /** Drums vs the pair of rhythm guitars (dB), before and after the master limiter. */
+  balancePre: number;
+  balancePost: number;
+  /** Average limiter gain reduction (dB, energy-weighted, relative to its least-reduced moments). */
+  limiterGr: number;
   mixPostLimiter: number;
-  /** Loudness the drums add to the final (limited) mix: full mix minus the mix without drums, as power. */
-  drumsPostLimiter: number;
-  /** Limiter gain reduction over the song (dB, 10 ms blocks with signal): average and 95th percentile. */
-  limiterAvgGr: number;
-  limiterP95Gr: number;
   peak: number;
 }
 
 /** Offline bounce of `tracks` of a song, mirroring AudioEngine's routing and event dispatch. */
-async function bounce(song: Song, tracks: Track[], withMaster: boolean | 'gain-only', masterGain = MASTER_GAIN): Promise<AudioBuffer> {
+async function bounce(
+  song: Song,
+  tracks: Track[],
+  withMaster: boolean | 'gain-only',
+  masterGain = MASTER_GAIN,
+  limiter: LimiterSettings = MASTER_LIMITER,
+): Promise<AudioBuffer> {
   let seconds = 1.5;
   song.bars.forEach((bar, i) => (seconds += (barTicks(bar) * 60) / (getBarTempo(song, i) * PPQ)));
   const ctx = new OfflineAudioContext(2, Math.ceil(SR * seconds), SR);
@@ -99,7 +103,7 @@ async function bounce(song: Song, tracks: Track[], withMaster: boolean | 'gain-o
     const g = ctx.createGain();
     g.gain.value = masterGain;
     sum.connect(g).connect(shelf);
-  } else sum.connect(withMaster ? createMasterBus(ctx, shelf, masterGain).master : shelf);
+  } else sum.connect(withMaster ? createMasterBus(ctx, shelf, masterGain, limiter).master : shelf);
 
   const synth = new SynthKit(ctx);
   synth.setLoopCalibration(await calibrateFeedbackLoop(SR));
@@ -181,49 +185,96 @@ function loudness(buf: AudioBuffer): { loudness: number; peak: number } {
   return { loudness: 10 * Math.log10(ms + 1e-12), peak };
 }
 
-/** Per-10 ms gain of `post` relative to `pre`, normalised so the least-reduced blocks are 0 dB. */
-function gainReduction(pre: AudioBuffer, post: AudioBuffer): { avg: number; p95: number } {
-  const block = Math.floor(SR * 0.01);
+function energyBlocks(buf: AudioBuffer, block: number, offset = 0): Float64Array {
+  const n = Math.floor((buf.length - offset) / block);
+  const out = new Float64Array(Math.max(0, n));
+  for (let c = 0; c < buf.numberOfChannels; c++) {
+    const d = buf.getChannelData(c);
+    for (let i = 0; i < n; i++) {
+      let e = 0;
+      for (let j = offset + i * block, end = j + block; j < end; j++) e += d[j] * d[j];
+      out[i] += e;
+    }
+  }
+  return out;
+}
+
+/** Delay (samples) of `post` against `pre`: the limiter's look-ahead. */
+function findLag(pre: AudioBuffer, post: AudioBuffer): number {
   const a = pre.getChannelData(0);
   const b = post.getChannelData(0);
-  const ratios: number[] = [];
-  for (let i = 0; i + block <= Math.min(a.length, b.length); i += block) {
-    let ea = 0;
-    let eb = 0;
-    for (let j = i; j < i + block; j++) {
-      ea += a[j] * a[j];
-      eb += b[j] * b[j];
+  let best = 0;
+  let bestScore = -Infinity;
+  for (let lag = 0; lag <= 1024; lag++) {
+    let score = 0;
+    for (let i = 0; i + lag < b.length && i < a.length; i += 7) score += a[i] * b[i + lag];
+    if (score > bestScore) {
+      bestScore = score;
+      best = lag;
     }
-    if (ea / block > 1e-5) ratios.push(10 * Math.log10(eb / ea));
   }
-  if (ratios.length === 0) return { avg: 0, p95: 0 };
-  ratios.sort((x, y) => x - y);
-  const top = ratios[Math.floor(ratios.length * 0.99)];
-  const grs = ratios.map((r) => top - r);
-  return { avg: grs.reduce((s, x) => s + x, 0) / grs.length, p95: [...grs].sort((x, y) => x - y)[Math.floor(grs.length * 0.95)] };
+  return best;
+}
+
+/**
+ * The limiter applies one time-varying gain to the whole mix. Recover it per 5 ms block from the mix before and
+ * after the limiter, then apply it to individual stems to see how loud each one ends up in the limited mix.
+ */
+function limiterGains(pre: AudioBuffer, post: AudioBuffer): { gains: Float64Array; lag: number } {
+  const lag = findLag(pre, post);
+  const ePre = energyBlocks(pre, BLOCK);
+  const ePost = energyBlocks(post, BLOCK, lag);
+  const n = Math.min(ePre.length, ePost.length);
+  const gains = new Float64Array(n);
+  let floor = 0;
+  for (let i = 0; i < n; i++) floor = Math.max(floor, ePre[i]);
+  for (let i = 0; i < n; i++) gains[i] = ePre[i] > floor * 1e-6 ? ePost[i] / ePre[i] : 0;
+  return { gains, lag };
+}
+
+const BLOCK = 220;
+
+function weightedEnergy(stem: AudioBuffer, gains: Float64Array | null, scale: number): number {
+  const e = energyBlocks(stem, BLOCK);
+  let sum = 0;
+  for (let i = 0; i < e.length; i++) sum += e[i] * scale * scale * (gains ? (gains[i] ?? 0) : 1);
+  return sum;
 }
 
 /** Bounces the demo song (and each of its tracks alone) to measure the drums against the other instruments. */
-export async function measureMix(kit: BuiltInDrumKitId = 'rock', masterGain = MASTER_GAIN): Promise<MixMeasurement> {
+export async function measureMix(
+  kit: BuiltInDrumKitId = 'rock',
+  masterGain = MASTER_GAIN,
+  limiter: LimiterSettings = MASTER_LIMITER,
+): Promise<MixMeasurement> {
   const song = createDemoSong();
   song.tracks = song.tracks.map((t) => (isDrumTrack(t) ? { ...t, kit } : t));
   const stems: MixMeasurement['stems'] = [];
+  const buffers = new Map<string, AudioBuffer>();
   for (const t of song.tracks) {
-    const m = loudness(await bounce(song, [t], false));
-    stems.push({ name: t.name, kind: isDrumTrack(t) ? 'drums' : 'pitched', ...m });
+    const buf = await bounce(song, [t], false);
+    buffers.set(t.id, buf);
+    stems.push({ name: t.name, kind: isDrumTrack(t) ? 'drums' : 'pitched', ...loudness(buf) });
   }
-  const pre = loudness(await bounce(song, song.tracks, false));
-  const post = loudness(await bounce(song, song.tracks, true, masterGain));
-  const noDrums = loudness(await bounce(song, song.tracks.filter((t) => !isDrumTrack(t)), true, masterGain));
-  const added = 10 ** (post.loudness / 10) - 10 ** (noDrums.loudness / 10);
-  const gr = gainReduction(await bounce(song, song.tracks, 'gain-only', masterGain), await bounce(song, song.tracks, true, masterGain));
-  return {
-    stems,
-    mixPreLimiter: pre.loudness,
-    mixPostLimiter: post.loudness,
-    drumsPostLimiter: added > 0 ? 10 * Math.log10(added) : -120,
-    limiterAvgGr: gr.avg,
-    limiterP95Gr: gr.p95,
-    peak: post.peak,
-  };
+  const pre = await bounce(song, song.tracks, 'gain-only', masterGain);
+  const post = await bounce(song, song.tracks, true, masterGain, limiter);
+  const { gains } = limiterGains(pre, post);
+  const drums = song.tracks.filter((t) => isDrumTrack(t));
+  const rhythm = song.tracks.filter((t) => /Rhythm/.test(t.name));
+  const energy = (ts: Track[], g: Float64Array | null) => ts.reduce((s, t) => s + weightedEnergy(buffers.get(t.id) as AudioBuffer, g, masterGain), 0);
+  const balancePre = 10 * Math.log10(energy(drums, null) / energy(rhythm, null));
+  const balancePost = 10 * Math.log10(energy(drums, gains) / energy(rhythm, gains));
+  // Gain reduction: energy-weighted average gain vs the 99th-percentile (least reduced) gain.
+  const ePre = energyBlocks(pre, BLOCK);
+  const sorted = [...gains].filter((g) => g > 0).sort((x, y) => x - y);
+  const top = sorted[Math.floor(sorted.length * 0.99)] ?? 1;
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < gains.length; i++) {
+    if (gains[i] <= 0) continue;
+    num += ePre[i] * (gains[i] / top);
+    den += ePre[i];
+  }
+  const out = loudness(post);
+  return { stems, balancePre, balancePost, limiterGr: -10 * Math.log10(num / den), mixPostLimiter: out.loudness, peak: out.peak };
 }

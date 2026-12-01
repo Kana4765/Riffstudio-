@@ -171,30 +171,30 @@ if (ok && mode === 'fixed') {
     ok = false;
   }
 }
-// Mix balance: bounce the demo song offline, every track alone and all together, with each drum kit.
+// Mix balance: bounce the demo song offline, every track alone and all together, with each drum kit, and check
+// the drums sit just under the pair of rhythm guitars in the final (limited) mix.
 if (ok && mode === 'fixed') {
   try {
-    const power = (xs) => 10 * Math.log10(xs.reduce((s, x) => s + 10 ** (x / 10), 0));
     let mixOk = true;
+    const fmt = (x) => `${x >= 0 ? '+' : ''}${x.toFixed(1)}`;
+    const report = (label, m) =>
+      console.log(
+        `[smoke:${mode}] ${label}: drums ${fmt(m.balancePre)} dB vs rhythm guitars before the limiter, ${fmt(m.balancePost)} after | ` +
+          `limiter ${m.limiterGr.toFixed(1)} dB avg reduction | output ${m.mixPostLimiter.toFixed(1)} dB, peak ${m.peak.toFixed(2)} | ` +
+          m.stems.map((s) => `${s.name} ${s.loudness.toFixed(1)}`).join(', '),
+      );
     for (const kit of ['rock', 'metal', 'jazz', 'pop', 'electro']) {
       const m = await page.evaluate((k) => window.__riffforgeMixTest(k), kit);
-      const drums = m.stems.find((s) => s.kind === 'drums');
-      const guitars = power(m.stems.filter((s) => /Rhythm/.test(s.name)).map((s) => s.loudness));
-      const balance = drums.loudness - guitars;
-      console.log(
-        `[smoke:${mode}] mix ${kit.padEnd(7)} drums ${balance >= 0 ? '+' : ''}${balance.toFixed(1)} dB vs rhythm guitars | ` +
-          m.stems.map((s) => `${s.name} ${s.loudness.toFixed(1)}`).join(', ') +
-          ` | mix ${m.mixPreLimiter.toFixed(1)} -> ${m.mixPostLimiter.toFixed(1)} after limiter (drums add ${m.drumsPostLimiter.toFixed(1)}), limiter avg ${m.limiterAvgGr.toFixed(1)} dB / p95 ${m.limiterP95Gr.toFixed(1)} dB, peak ${m.peak.toFixed(2)}`,
-      );
-      // Drums should sit just under the pair of rhythm guitars (rock mix balance), for every kit.
-      if (balance < -4 || balance > 0.5) mixOk = false;
+      report(`mix ${kit.padEnd(7)}`, m);
+      if (m.balancePost < -4 || m.balancePost > 0.5) mixOk = false;
     }
-    for (const g of [0.6, 0.45, 0.3]) {
-      const m = await page.evaluate(([k, mg]) => window.__riffforgeMixTest(k, mg), ['rock', g]);
-      console.log(
-        `[smoke:${mode}] master ${g}: mix -> ${m.mixPostLimiter.toFixed(1)} after limiter (drums add ${m.drumsPostLimiter.toFixed(1)}), limiter avg ${m.limiterAvgGr.toFixed(1)} dB / p95 ${m.limiterP95Gr.toFixed(1)} dB`,
-      );
-    }
+    const variants = [
+      ['current, master 0.6', 0.6, undefined],
+      ['thr -4 att 5ms r12, master 0.8', 0.8, { threshold: -4, ratio: 12, attack: 0.005, release: 0.12 }],
+      ['thr -6 att 4ms r20, master 0.65', 0.65, { threshold: -6, ratio: 20, attack: 0.004, release: 0.12 }],
+      ['thr -3 att 3ms r20, master 0.55', 0.55, { threshold: -3, ratio: 20, attack: 0.003, release: 0.1 }],
+    ];
+    for (const [label, g, lim] of variants) report(label, await page.evaluate(([k, mg, l]) => window.__riffforgeMixTest(k, mg, l), ['rock', g, lim]));
     console.log(`[smoke:${mode}] mix balance: ${mixOk ? 'drums sit level with the guitars' : 'FAILED'}`);
     ok = mixOk;
   } catch (err) {

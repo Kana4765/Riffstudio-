@@ -146,6 +146,15 @@ const SAFETY_PREGAIN = 0.5;
 /** Master gain into the limiter. */
 export const MASTER_GAIN = 0.8;
 
+export interface LimiterSettings {
+  threshold: number;
+  ratio: number;
+  attack: number;
+  release: number;
+}
+
+export const MASTER_LIMITER: LimiterSettings = { threshold: -8, ratio: 20, attack: 0.002, release: 0.16 };
+
 /** Unity gain below -1 dBFS, then a smooth tanh knee that never exceeds ±0.98. */
 function createSafetyClipCurve(samples = 4096) {
   const curve = new Float32Array(samples);
@@ -227,15 +236,16 @@ export function createMasterBus(
   ctx: BaseAudioContext,
   destination: AudioNode,
   gain = MASTER_GAIN,
+  settings: LimiterSettings = MASTER_LIMITER,
 ): { master: GainNode; limiter: DynamicsCompressorNode } {
   const master = ctx.createGain();
   master.gain.value = gain;
   const limiter = ctx.createDynamicsCompressor();
-  limiter.threshold.value = -8;
+  limiter.threshold.value = settings.threshold;
   limiter.knee.value = 2;
-  limiter.ratio.value = 20;
-  limiter.attack.value = 0.002;
-  limiter.release.value = 0.16;
+  limiter.ratio.value = settings.ratio;
+  limiter.attack.value = settings.attack;
+  limiter.release.value = settings.release;
   // DynamicsCompressorNode is not a brick-wall: a transparent soft-knee safety clipper after it catches the
   // few fast transients (kick/snare attacks) that overshoot, so the output never exceeds 0 dBFS.
   const safetyIn = ctx.createGain();
