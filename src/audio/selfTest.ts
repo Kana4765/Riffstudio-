@@ -70,6 +70,8 @@ export interface MixMeasurement {
   /** Loudness of the full mix before and after the master limiter, and the output peak. */
   mixPreLimiter: number;
   mixPostLimiter: number;
+  /** Loudness the drums add to the final (limited) mix: full mix minus the mix without drums, as power. */
+  drumsPostLimiter: number;
   peak: number;
 }
 
@@ -182,5 +184,13 @@ export async function measureMix(kit: BuiltInDrumKitId = 'rock'): Promise<MixMea
   }
   const pre = loudness(await bounce(song, song.tracks, false));
   const post = loudness(await bounce(song, song.tracks, true));
-  return { stems, mixPreLimiter: pre.loudness, mixPostLimiter: post.loudness, peak: post.peak };
+  const noDrums = loudness(await bounce(song, song.tracks.filter((t) => !isDrumTrack(t)), true));
+  const added = 10 ** (post.loudness / 10) - 10 ** (noDrums.loudness / 10);
+  return {
+    stems,
+    mixPreLimiter: pre.loudness,
+    mixPostLimiter: post.loudness,
+    drumsPostLimiter: added > 0 ? 10 * Math.log10(added) : -120,
+    peak: post.peak,
+  };
 }

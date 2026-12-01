@@ -61,7 +61,7 @@ export type TransportState = 'stopped' | 'playing' | 'paused';
  * transient (low average level, high peaks) while distorted guitars are dense, so without it the drums sound
  * buried. CI measures the stems of the demo song to keep this balanced (see audio/selfTest.ts).
  */
-export const DRUM_CHANNEL_GAIN = 1;
+export const DRUM_CHANNEL_GAIN = 2.1;
 
 /** Fader curve: track volume 0–1 -> linear gain (plus the drum-channel lift). */
 export function channelGain(track: Track): number {
