@@ -71,7 +71,11 @@ export default ({ waitTab }) => {
         await id(page, 'lower-edit');
       }],
       ['kit-picker', async (page) => id(page, 'lower-sound')],
-      ['export-menu', async (page) => id(page, 'export-menu')],
+      ['kit-manager', async (page) => id(page, 'manage-kits')],
+      ['export-menu', async (page) => {
+        await esc(page);
+        await id(page, 'export-menu');
+      }],
       ['bar-menu', async (page) => {
         await esc(page);
         await id(page, 'bar-menu');
