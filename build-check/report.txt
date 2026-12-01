@@ -26,6 +26,10 @@ ok    desktop-10-add-track.png
 ok    desktop-11-shortcuts.png
 ok    desktop-12-editor-maximized.png
 ok    desktop-13-home-with-recent.png
+ok    landscape-01-tracks.png
+ok    landscape-02-editor.png
+ok    landscape-03-editor-no-keypad.png
+ok    landscape-04-mixer.png
 ok    tablet-01-home.png
 ok    tablet-02-studio.png
 ok    tablet-03-tempo.png
