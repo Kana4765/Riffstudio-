@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft, Delete, Keyboard } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft, Delete, Grid3x3, Keyboard } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DURATIONS, type Duration, type PitchedTrack, type TabBeat, type TabNote } from '../../types/song';
 import type { NoteFlag, TabCursor } from '../../utils/tabEditing';
@@ -68,7 +68,7 @@ interface ToolbarProps extends EditorActions {
 export function TabToolbar(p: ToolbarProps) {
   return (
     <div className="flex shrink-0 flex-col border-b border-ink-700 bg-ink-900" data-testid="tab-toolbar">
-      <div className="no-scrollbar flex items-center gap-1.5 overflow-x-auto px-2 py-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5">
         <select
           aria-label="Tuning"
           title="Tuning of this track"
@@ -109,10 +109,11 @@ export function TabToolbar(p: ToolbarProps) {
         <Divider />
         <IconButton icon={CornerDownLeft} label="Insert beat" shortcut="Enter" size="sm" onClick={p.onInsert} />
         <IconButton icon={Delete} label="Delete note / beat" shortcut="Delete" size="sm" onClick={p.onDelete} />
-        <div className="flex-1" />
-        {p.barMenu}
-        <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" size="sm" onClick={p.onShowShortcuts} />
-        <IconButton icon={ChevronUp} label={p.keypadOpen ? 'Hide note keypad' : 'Show note keypad'} active={p.keypadOpen} size="sm" onClick={p.onToggleKeypad} />
+        <div className="ml-auto flex items-center gap-1">
+          {p.barMenu}
+          <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" size="sm" onClick={p.onShowShortcuts} />
+          <IconButton icon={Grid3x3} label={p.keypadOpen ? 'Hide touch keypad' : 'Show touch keypad'} active={p.keypadOpen} size="sm" onClick={p.onToggleKeypad} />
+        </div>
       </div>
       <div className="flex h-6 items-center gap-2 border-t border-ink-800 px-3 text-[11px] text-mist-400" aria-live="polite">
         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: p.track.color }} />

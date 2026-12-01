@@ -78,7 +78,7 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
           Play test chord
         </Button>
       </div>
-      <div className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Tone presets">
         {FX_PRESET_NAMES.map((p) => (
           <button
             key={p}

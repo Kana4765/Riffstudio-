@@ -184,7 +184,8 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
     const bottom = top + rect.h;
     const margin = Math.min(120, sc.clientHeight * 0.2);
     if (top < sc.scrollTop + 8 || bottom > sc.scrollTop + sc.clientHeight - margin) {
-      sc.scrollTo({ top: Math.max(0, top - Math.max(12, sc.clientHeight * 0.18)), behavior: 'smooth' });
+      // Leave room above the staff for tempo, P.M. and other markings.
+      sc.scrollTo({ top: Math.max(0, top - Math.max(56, sc.clientHeight * 0.18)), behavior: 'smooth' });
     }
     const left = rect.x;
     if (left < sc.scrollLeft || left + rect.w > sc.scrollLeft + sc.clientWidth) {

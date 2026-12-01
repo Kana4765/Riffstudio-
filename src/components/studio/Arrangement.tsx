@@ -30,6 +30,7 @@ interface ArrangementProps {
   onDuplicate: (id: string) => void;
   onDelete: (id: string) => void;
   onAddTrack: () => void;
+  onAddBarAtEnd: () => void;
   /** Extra controls on the left of the header row (e.g. the bar menu). */
   toolbar?: ReactNode;
 }
@@ -162,7 +163,7 @@ function PlayheadLine({ g, height }: { g: Geometry; height: number }) {
 export function Arrangement(props: ArrangementProps) {
   const { song, activeTrackId, selectedBar, loop, zoom, touch, compact } = props;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const headerW = compact ? 148 : 216;
+  const headerW = compact ? 148 : 236;
   const laneH = compact ? 60 : touch ? 60 : 52;
   const rulerH = 30;
   const quarterPx = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, zoom))];
@@ -227,7 +228,7 @@ export function Arrangement(props: ArrangementProps) {
         {zoomControls}
       </div>
       <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain" data-testid="arrangement">
-        <div className="relative" style={{ width: headerW + g.total + 48, minHeight: contentH }}>
+        <div className="relative" style={{ width: headerW + g.total + 56, minHeight: contentH }}>
           {/* Ruler */}
           <div className="sticky top-0 z-30 flex border-b border-ink-700 bg-ink-900" style={{ height: rulerH }}>
             <div className="sticky left-0 z-10 shrink-0 border-r border-ink-700 bg-ink-900" style={{ width: headerW }} />
@@ -256,6 +257,17 @@ export function Arrangement(props: ArrangementProps) {
                   </button>
                 );
               })}
+              <button
+                type="button"
+                onClick={props.onAddBarAtEnd}
+                title="Add a bar at the end"
+                aria-label="Add a bar at the end"
+                data-testid="add-bar-end"
+                className="absolute top-1 flex h-[22px] w-9 items-center justify-center rounded-md text-mist-400 ring-1 ring-ink-700 hover:bg-ink-800 hover:text-zinc-50"
+                style={{ left: g.total + 6 }}
+              >
+                <Plus size={14} />
+              </button>
             </div>
           </div>
 
@@ -317,6 +329,9 @@ export function Arrangement(props: ArrangementProps) {
                 <Plus size={16} /> Add track
               </button>
             </div>
+            <div className="flex items-center px-3 text-xs text-mist-500">
+              {touch ? 'Tap a bar to select it · tap it again to edit' : 'Click a bar to select it · double-click to edit'}
+            </div>
           </div>
 
           <div className="pointer-events-none absolute top-0 bottom-0" style={{ left: headerW }}>
@@ -353,9 +368,10 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
         e.stopPropagation();
         toggle();
       }}
+      onDoubleClick={(e) => e.stopPropagation()}
       className={cx(
         'flex shrink-0 items-center justify-center rounded-md text-[11px] font-bold',
-        compact ? 'h-8 w-8' : 'h-7 w-7',
+        compact ? 'h-8 w-9' : 'h-[22px] w-7',
         on ? onClass : 'bg-ink-800 text-mist-400 ring-1 ring-inset ring-ink-700 hover:text-zinc-100',
       )}
     >
@@ -373,40 +389,28 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
       }}
       aria-label={`${track.name}${active ? ' (selected)' : ''}`}
       data-testid={`track-${track.name}`}
+      title={trackSubtitle(track)}
       className={cx(
-        'sticky left-0 z-10 flex shrink-0 cursor-pointer items-center gap-2 border-r border-b border-ink-700 pr-1.5 pl-3',
+        'sticky left-0 z-10 flex shrink-0 cursor-pointer items-center gap-2 border-r border-b border-ink-700 pr-1 pl-3',
         active ? 'bg-ink-800' : 'bg-ink-900 hover:bg-ink-850',
       )}
       style={{ width }}
     >
       <span className="absolute top-0 bottom-0 left-0 w-1" style={{ backgroundColor: track.color }} />
       {!compact && (
-        <span
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg"
-          style={{ backgroundColor: `${track.color}26`, color: track.color }}
-        >
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg" style={{ backgroundColor: `${track.color}26`, color: track.color }}>
           <InstrumentIcon type={track.instrumentType} size={16} />
         </span>
       )}
-      <div className="min-w-0 flex-1">
-        <div className={cx('truncate text-[13px] font-semibold', track.muted ? 'text-mist-500' : 'text-zinc-50')}>{track.name}</div>
-        <div className="flex items-center gap-1">
-          {compact ? (
-            <>
-              {ms('M', track.muted, () => onChange({ muted: !track.muted }), 'bg-amber-400 text-ink-950', 'Mute')}
-              {ms('S', track.solo, () => onChange({ solo: !track.solo }), 'bg-go-500 text-ink-950', 'Solo')}
-            </>
-          ) : (
-            <span className="truncate text-[11px] text-mist-500">{trackSubtitle(track)}</span>
-          )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <div data-testid={`track-name-${track.name}`} className={cx('truncate text-[13px] leading-4 font-semibold', track.muted ? 'text-mist-500' : 'text-zinc-50')}>
+          {track.name}
         </div>
-      </div>
-      {!compact && (
-        <>
+        <div className="flex items-center gap-1">
           {ms('M', track.muted, () => onChange({ muted: !track.muted }), 'bg-amber-400 text-ink-950', 'Mute')}
           {ms('S', track.solo, () => onChange({ solo: !track.solo }), 'bg-go-500 text-ink-950', 'Solo')}
-        </>
-      )}
+        </div>
+      </div>
       <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
         <MenuButton
           label={`${track.name} options`}

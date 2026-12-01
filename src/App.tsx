@@ -1,8 +1,11 @@
 import {
   ChevronLeft,
+  ChevronsDown,
+  ChevronsUp,
   Download,
   FileMusic,
   FolderOpen,
+  Keyboard,
   LayoutGrid,
   ListMusic,
   MoreHorizontal,
@@ -193,6 +196,7 @@ export default function App() {
   const [colorTrackId, setColorTrackId] = useState<string | null>(null);
   const [zoom, setZoom] = useState(() => Math.round(readNumber(ZOOM_KEY, 3)));
   const [arrangeHeight, setArrangeHeight] = useState(() => readNumber(ARRANGE_HEIGHT_KEY, 0));
+  const [arrangeCollapsed, setArrangeCollapsed] = useState(false);
   const [toast, setToast] = useState<Toast | null>(null);
   const [pendingDigits, setPendingDigits] = useState('');
   const digitBuffer = useRef<{ value: string; time: number; key: string } | null>(null);
@@ -905,6 +909,11 @@ export default function App() {
       onDuplicate={duplicate}
       onDelete={removeTrack}
       onAddTrack={() => setAddOpen(true)}
+      onAddBarAtEnd={() => {
+        const last = song.bars.length - 1;
+        commit((s) => addBarAfter(s, last));
+        setCursor((c) => ({ ...c, barIndex: last + 1, position: 0 }));
+      }}
       toolbar={barMenu(isMobile ? 'md' : 'sm')}
     />
   );
@@ -1152,7 +1161,9 @@ export default function App() {
 
   // ------------------------------------------------------------ desktop / tablet layout
   const rulerAndRows = 30 + 44 + (song.tracks.length + 1) * (touch ? 60 : 52) + 2;
-  const arrangeH = arrangeHeight > 0 ? arrangeHeight : Math.min(rulerAndRows, Math.round(window.innerHeight * 0.38));
+  // The touch keypad needs room, so the tracks area starts smaller when it is open.
+  const autoH = Math.min(rulerAndRows, Math.round(window.innerHeight * (keypadOpen && lowerTab === 'edit' && pitchedTrack ? 0.26 : 0.38)));
+  const arrangeH = arrangeCollapsed ? 44 : arrangeHeight > 0 ? Math.min(arrangeHeight, window.innerHeight - 260) : autoH;
   const LOWER: { id: LowerTab; label: string }[] = [
     { id: 'edit', label: 'Editor' },
     { id: 'sound', label: isDrumTrack(activeTrack) ? 'Kit' : 'Sound' },
@@ -1174,6 +1185,7 @@ export default function App() {
           {lcdEl(false)}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onClick={() => setShortcutsOpen(true)} />
           <MenuButton label="Export" icon={Download} items={fileItems} testId="export-menu" showLabel />
         </div>
       </header>
@@ -1182,6 +1194,7 @@ export default function App() {
         <div className="flex shrink-0 flex-col" style={{ height: arrangeH }}>
           {arrangement}
         </div>
+        {!arrangeCollapsed && (
         <div
           role="separator"
           aria-orientation="horizontal"
@@ -1209,8 +1222,16 @@ export default function App() {
             writeNumber(ARRANGE_HEIGHT_KEY, 0);
           }}
         />
+        )}
         <section className="flex min-h-0 flex-1 flex-col" aria-label="Lower zone">
           <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-700 bg-ink-900 px-3">
+            <IconButton
+              icon={arrangeCollapsed ? ChevronsDown : ChevronsUp}
+              label={arrangeCollapsed ? 'Show tracks' : 'Hide tracks (bigger editor)'}
+              size="sm"
+              onClick={() => setArrangeCollapsed((c) => !c)}
+              testId="toggle-tracks"
+            />
             <div className="flex min-w-0 items-center gap-2">
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: activeTrack.color }} />
               <span className="truncate text-sm font-semibold text-zinc-50">{activeTrack.name}</span>

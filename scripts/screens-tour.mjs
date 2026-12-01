@@ -30,7 +30,7 @@ export default ({ waitTab }) => {
       ['drums-tracks', async (page) => {
         await esc(page);
         await id(page, 'tab-tracks');
-        await id(page, 'track-Drums');
+        await id(page, 'track-name-Drums');
       }],
       ['drums-editor', async (page) => id(page, 'tab-edit')],
       ['kit-picker', async (page) => id(page, 'tab-sound')],
@@ -58,7 +58,7 @@ export default ({ waitTab }) => {
       }],
       ['mixer', async (page) => id(page, 'lower-mixer')],
       ['drums', async (page) => {
-        await id(page, 'track-Drums');
+        await id(page, 'track-name-Drums');
         await id(page, 'lower-edit');
       }],
       ['kit-picker', async (page) => id(page, 'lower-sound')],
@@ -73,12 +73,16 @@ export default ({ waitTab }) => {
       }],
       ['shortcuts', async (page) => {
         await esc(page);
-        await id(page, 'track-Rhythm Guitar L');
+        await id(page, 'track-name-Rhythm Guitar L');
         await id(page, 'lower-edit');
         await page.keyboard.press('Shift+Slash');
       }],
-      ['home-with-recent', async (page) => {
+      ['editor-maximized', async (page) => {
         await esc(page);
+        await id(page, 'toggle-tracks');
+      }],
+      ['home-with-recent', async (page) => {
+        await id(page, 'toggle-tracks');
         await id(page, 'nav-projects');
       }],
     ],
