@@ -188,13 +188,6 @@ if (ok && mode === 'fixed') {
       report(`mix ${kit.padEnd(7)}`, m);
       if (m.balancePost < -4 || m.balancePost > 0.5) mixOk = false;
     }
-    const variants = [
-      ['current, master 0.6', 0.6, undefined],
-      ['thr -4 att 5ms r12, master 0.8', 0.8, { threshold: -4, ratio: 12, attack: 0.005, release: 0.12 }],
-      ['thr -6 att 4ms r20, master 0.65', 0.65, { threshold: -6, ratio: 20, attack: 0.004, release: 0.12 }],
-      ['thr -3 att 3ms r20, master 0.55', 0.55, { threshold: -3, ratio: 20, attack: 0.003, release: 0.1 }],
-    ];
-    for (const [label, g, lim] of variants) report(label, await page.evaluate(([k, mg, l]) => window.__riffforgeMixTest(k, mg, l), ['rock', g, lim]));
     console.log(`[smoke:${mode}] mix balance: ${mixOk ? 'drums sit level with the guitars' : 'FAILED'}`);
     ok = mixOk;
   } catch (err) {

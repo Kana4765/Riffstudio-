@@ -61,7 +61,7 @@ export type TransportState = 'stopped' | 'playing' | 'paused';
  * transient (low average level, high peaks) while distorted guitars are dense, so without it the drums sound
  * buried. CI measures the stems of the demo song to keep this balanced (see audio/selfTest.ts).
  */
-export const DRUM_CHANNEL_GAIN = 2.1;
+export const DRUM_CHANNEL_GAIN = 2.5;
 
 /** Fader curve: track volume 0–1 -> linear gain (plus the drum-channel lift). */
 export function channelGain(track: Track): number {
@@ -153,7 +153,11 @@ export interface LimiterSettings {
   release: number;
 }
 
-export const MASTER_LIMITER: LimiterSettings = { threshold: -8, ratio: 20, attack: 0.002, release: 0.16 };
+/**
+ * Master limiter. A 5 ms attack lets kick and snare attacks through (the safety clipper after it catches overs),
+ * so drums aren't flattened against dense distorted guitars; CI checks the drum/guitar balance after it.
+ */
+export const MASTER_LIMITER: LimiterSettings = { threshold: -4, ratio: 12, attack: 0.005, release: 0.12 };
 
 /** Unity gain below -1 dBFS, then a smooth tanh knee that never exceeds ±0.98. */
 function createSafetyClipCurve(samples = 4096) {
