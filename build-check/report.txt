@@ -26,7 +26,8 @@ ok    desktop-10-bar-menu.png
 ok    desktop-11-add-track.png
 ok    desktop-12-shortcuts.png
 ok    desktop-13-editor-maximized.png
-ok    desktop-14-home-with-recent.png
+ok    desktop-14-editor-keypad.png
+ok    desktop-15-home-with-recent.png
 ok    landscape-01-tracks.png
 ok    landscape-02-editor.png
 ok    landscape-03-editor-no-keypad.png
@@ -44,4 +45,10 @@ ok    tablet-10-bar-menu.png
 ok    tablet-11-add-track.png
 ok    tablet-12-shortcuts.png
 ok    tablet-13-editor-maximized.png
-ok    tablet-14-home-with-recent.png
+ok    tablet-14-editor-keypad.png
+ok    tablet-15-home-with-recent.png
+ok    small-01-home.png
+ok    small-02-tracks.png
+ok    small-03-editor.png
+ok    small-04-mixer.png
+ok    landscape-small-01-editor.png
