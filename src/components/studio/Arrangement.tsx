@@ -13,6 +13,8 @@ interface ArrangementProps {
   song: Song;
   activeTrackId: string;
   selectedBar: number;
+  /** Selected bars (inclusive); `start === end` for a single bar. */
+  selection: { start: number; end: number };
   loop: boolean;
   /** Index into ZOOM_LEVELS (pixels per quarter note). */
   zoom: number;
@@ -24,6 +26,8 @@ interface ArrangementProps {
   /** Double-click / second tap on the selected bar. */
   onOpen: (trackId: string, barIndex: number) => void;
   onSelectBar: (barIndex: number) => void;
+  /** Range selection: `anchor` stays the cursor bar, `end` is the other end. */
+  onSelectRange: (anchor: number, end: number) => void;
   onTrackChange: (id: string, patch: Partial<Pick<Track, 'muted' | 'solo'>>) => void;
   onRename: (id: string) => void;
   onRecolor: (id: string) => void;
@@ -166,11 +170,17 @@ function PlayheadLine({ g, height }: { g: Geometry; height: number }) {
 }
 
 export function Arrangement(props: ArrangementProps) {
-  const { song, activeTrackId, selectedBar, loop, zoom, touch, compact } = props;
+  const { song, activeTrackId, selectedBar, selection, loop, zoom, touch, compact } = props;
+  const selStart = g0(selection.start);
+  const selEnd = g0(selection.end);
+  function g0(v: number) {
+    return Math.max(0, Math.min(song.bars.length - 1, v));
+  }
+  const rulerDrag = useRef<{ anchor: number; moved: boolean } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerW = compact ? 148 : 236;
   const laneH = compact ? 60 : touch ? 60 : 52;
-  const rulerH = 30;
+  const rulerH = touch ? 36 : 30;
   const quarterPx = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, zoom))];
   const g = useMemo(() => geometry(song.bars, quarterPx), [song.bars, quarterPx]);
   const contentH = rulerH + song.tracks.length * laneH + laneH;
@@ -207,6 +217,10 @@ export function Arrangement(props: ArrangementProps) {
 
   const onLaneClick = (e: MouseEvent<HTMLDivElement>, trackId: string) => {
     const bar = barAt(e.clientX, e.currentTarget);
+    if (e.shiftKey) {
+      props.onSelectRange(selectedBar, bar);
+      return;
+    }
     const key = `${trackId}:${bar}`;
     const now = performance.now();
     const isRepeat = lastTap.current?.key === key && now - lastTap.current.time < 450;
@@ -237,16 +251,49 @@ export function Arrangement(props: ArrangementProps) {
           {/* Ruler */}
           <div className="sticky top-0 z-30 flex border-b border-ink-700 bg-ink-900" style={{ height: rulerH }}>
             <div className="sticky left-0 z-10 shrink-0 border-r border-ink-700 bg-ink-900" style={{ width: headerW }} />
-            <div className="relative" style={{ width: g.total }}>
+            <div
+              className="relative touch-none"
+              style={{ width: g.total }}
+              data-testid="ruler"
+              onPointerDown={(e) => {
+                if (e.button !== 0 || (e.target as HTMLElement).closest('[data-no-drag]')) return;
+                const bar = barAt(e.clientX, e.currentTarget);
+                if (e.shiftKey) {
+                  props.onSelectRange(selectedBar, bar);
+                  return;
+                }
+                e.currentTarget.setPointerCapture(e.pointerId);
+                rulerDrag.current = { anchor: bar, moved: false };
+                props.onSelectBar(bar);
+              }}
+              onPointerMove={(e) => {
+                const d = rulerDrag.current;
+                if (!d) return;
+                const bar = barAt(e.clientX, e.currentTarget);
+                if (bar !== d.anchor || d.moved) {
+                  d.moved = true;
+                  props.onSelectRange(d.anchor, bar);
+                }
+              }}
+              onPointerUp={() => {
+                rulerDrag.current = null;
+              }}
+              onPointerCancel={() => {
+                rulerDrag.current = null;
+              }}
+            >
               {song.bars.map((bar, i) => {
                 const prev = song.bars[i - 1];
                 const sigChange = !prev || prev.numerator !== bar.numerator || prev.denominator !== bar.denominator;
-                const selected = i === selectedBar;
+                const selected = i >= selStart && i <= selEnd;
                 return (
                   <button
                     key={bar.index}
                     type="button"
-                    onClick={() => props.onSelectBar(i)}
+                    // Mouse and touch go through the ruler's pointer handlers (click or drag); this handles the keyboard.
+                    onClick={(e) => {
+                      if (e.detail === 0) props.onSelectBar(i);
+                    }}
                     title={`Bar ${i + 1} · ${bar.numerator}/${bar.denominator}${bar.tempoOverride ? ` · ${bar.tempoOverride} BPM` : ''}`}
                     className={cx(
                       'absolute top-0 flex h-full items-end gap-1 border-l px-1 pb-1 text-left',
@@ -265,6 +312,7 @@ export function Arrangement(props: ArrangementProps) {
               <button
                 type="button"
                 onClick={props.onAddBarAtEnd}
+                data-no-drag
                 title="Add a bar at the end"
                 aria-label="Add a bar at the end"
                 data-testid="add-bar-end"
@@ -306,7 +354,7 @@ export function Arrangement(props: ArrangementProps) {
                   {active && (
                     <div
                       className="pointer-events-none absolute top-1 bottom-1 rounded-md ring-2 ring-brand-500"
-                      style={{ left: (g.starts[selectedBar] ?? 0) + 1, width: (g.widths[selectedBar] ?? 0) - 2 }}
+                      style={{ left: (g.starts[selStart] ?? 0) + 1, width: (g.starts[selEnd] ?? 0) + (g.widths[selEnd] ?? 0) - (g.starts[selStart] ?? 0) - 2 }}
                     />
                   )}
                 </div>
@@ -327,14 +375,21 @@ export function Arrangement(props: ArrangementProps) {
               </button>
             </div>
             <div className="flex items-center px-3 text-xs text-mist-500">
-              {touch ? 'Tap a bar to select it · tap it again to edit' : 'Click a bar to select it · double-click to edit'}
+              {touch
+                ? 'Tap a bar to select it, tap again to edit · drag along the bar numbers to select several'
+                : 'Click a bar to select it, double-click to edit · drag along the bar numbers (or Shift+click) to select several'}
             </div>
           </div>
 
           <div className="pointer-events-none absolute top-0 bottom-0" style={{ left: headerW }}>
             <div
               className="absolute border-x border-brand-500/30 bg-brand-500/[0.06]"
-              style={{ left: g.starts[selectedBar] ?? 0, width: g.widths[selectedBar] ?? 0, top: rulerH, height: song.tracks.length * laneH }}
+              style={{
+                left: g.starts[selStart] ?? 0,
+                width: (g.starts[selEnd] ?? 0) + (g.widths[selEnd] ?? 0) - (g.starts[selStart] ?? 0),
+                top: rulerH,
+                height: song.tracks.length * laneH,
+              }}
             />
             <PlayheadLine g={g} height={contentH} />
           </div>

@@ -284,10 +284,12 @@ interface TimeSignaturePanelProps {
   numerator: number;
   denominator: number;
   barNumber: number;
+  /** Overrides "bar N" in the footnote (e.g. "bars 3–6"). */
+  barLabel?: string;
   onChange: (numerator: number, denominator: number) => void;
 }
 
-export function TimeSignaturePanel({ numerator, denominator, barNumber, onChange }: TimeSignaturePanelProps) {
+export function TimeSignaturePanel({ numerator, denominator, barNumber, barLabel, onChange }: TimeSignaturePanelProps) {
   return (
     <div className="flex flex-col gap-4 p-2">
       <div className="grid grid-cols-4 gap-1.5">
@@ -332,7 +334,7 @@ export function TimeSignaturePanel({ numerator, denominator, barNumber, onChange
           />
         </div>
       </div>
-      <p className="text-xs text-mist-500">Applies to bar {barNumber}. New bars copy the meter of the bar before them.</p>
+      <p className="text-xs text-mist-500">Applies to {barLabel ?? `bar ${barNumber}`}. New bars copy the meter of the bar before them.</p>
     </div>
   );
 }

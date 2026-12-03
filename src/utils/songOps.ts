@@ -366,3 +366,195 @@ export function normalizeSong(input: unknown): Song {
     tracks,
   };
 }
+
+// ------------------------------------------------------------------------------------------------ bar clipboard
+
+/** Bars copied from a song, with their content relative to the first copied bar. */
+export interface BarClipboard {
+  format: 'riffforge-bars';
+  /** Meter and tempo changes of the copied bars. */
+  bars: Omit<Bar, 'index'>[];
+  /** 'all': every track of the song; 'track': one track only. */
+  scope: 'all' | 'track';
+  tracks: ClipTrack[];
+}
+
+interface ClipTrack {
+  sourceId: string;
+  name: string;
+  kind: 'pitched' | 'drums';
+  beats: TabBeat[];
+  hits: DrumHit[];
+}
+
+/** Copies bars `start`..`end` (inclusive) of every track, or of `trackId` only. */
+export function copyBars(song: Song, start: number, end: number, trackId?: string): BarClipboard {
+  const from = Math.max(0, Math.min(start, end));
+  const to = Math.min(song.bars.length - 1, Math.max(start, end));
+  const inRange = (barIndex: number) => barIndex >= from && barIndex <= to;
+  const source = trackId ? song.tracks.filter((t) => t.id === trackId) : song.tracks;
+  return {
+    format: 'riffforge-bars',
+    bars: song.bars.slice(from, to + 1).map(({ index: _i, ...rest }) => {
+      void _i;
+      return rest;
+    }),
+    scope: trackId ? 'track' : 'all',
+    tracks: source.map((t) =>
+      t.instrumentType === 'drums'
+        ? {
+            sourceId: t.id,
+            name: t.name,
+            kind: 'drums' as const,
+            beats: [],
+            hits: t.hits.filter((h) => inRange(h.barIndex)).map((h) => ({ ...h, barIndex: h.barIndex - from })),
+          }
+        : {
+            sourceId: t.id,
+            name: t.name,
+            kind: 'pitched' as const,
+            beats: t.beats
+              .filter((b) => inRange(b.barIndex))
+              .map((b) => ({ ...b, barIndex: b.barIndex - from, notes: b.notes.map((n) => ({ ...n })) })),
+            hits: [],
+          },
+    ),
+  };
+}
+
+/** Checks a value read back from storage. */
+export function isBarClipboard(v: unknown): v is BarClipboard {
+  if (!v || typeof v !== 'object') return false;
+  const c = v as Partial<BarClipboard>;
+  return c.format === 'riffforge-bars' && Array.isArray(c.bars) && c.bars.length > 0 && Array.isArray(c.tracks) && (c.scope === 'all' || c.scope === 'track');
+}
+
+/** Inserts `count` empty bars before `at` (meter copied from `meters`, cycling), shifting everything after. */
+function insertEmptyBars(song: Song, at: number, meters: Omit<Bar, 'index'>[]): Song {
+  const count = meters.length;
+  const insertAt = Math.max(0, Math.min(at, song.bars.length));
+  const fresh: Bar[] = meters.map((m, i) => ({ index: insertAt + i, numerator: m.numerator, denominator: m.denominator }));
+  const bars = reindexBars([...song.bars.slice(0, insertAt), ...fresh, ...song.bars.slice(insertAt)]);
+  const tracks = song.tracks.map((t): Track => {
+    if (t.instrumentType === 'drums') return { ...t, hits: t.hits.map((h) => (h.barIndex >= insertAt ? { ...h, barIndex: h.barIndex + count } : h)) };
+    return { ...t, beats: t.beats.map((b) => (b.barIndex >= insertAt ? { ...b, barIndex: b.barIndex + count } : b)) };
+  });
+  return { ...song, bars, tracks };
+}
+
+/**
+ * Which track each clipboard track goes to. One-track clipboards go to `targetTrackId` when the kinds match.
+ * Whole-song clipboards go to the track with the same id, then to the unused track of the same kind at the same
+ * position, so bars copied from another project still land on matching tracks.
+ */
+function mapClipTracks(song: Song, clip: BarClipboard, targetTrackId?: string): Map<string, ClipTrack> {
+  const out = new Map<string, ClipTrack>();
+  const kindOf = (t: Track): ClipTrack['kind'] => (t.instrumentType === 'drums' ? 'drums' : 'pitched');
+  if (clip.scope === 'track') {
+    const target = song.tracks.find((t) => t.id === targetTrackId);
+    const src = clip.tracks[0];
+    if (target && src && kindOf(target) === src.kind) out.set(target.id, src);
+    return out;
+  }
+  const used = new Set<string>();
+  for (const src of clip.tracks) {
+    const same = song.tracks.find((t) => t.id === src.sourceId && !used.has(t.id));
+    if (same && kindOf(same) === src.kind) {
+      out.set(same.id, src);
+      used.add(same.id);
+    }
+  }
+  clip.tracks.forEach((src, i) => {
+    if ([...out.values()].includes(src)) return;
+    const byIndex = song.tracks[i];
+    const target =
+      byIndex && !used.has(byIndex.id) && kindOf(byIndex) === src.kind ? byIndex : song.tracks.find((t) => !used.has(t.id) && kindOf(t) === src.kind);
+    if (target) {
+      out.set(target.id, src);
+      used.add(target.id);
+    }
+  });
+  return out;
+}
+
+export interface PasteResult {
+  song: Song;
+  /** Tracks that received content. */
+  pastedTracks: number;
+  bars: number;
+}
+
+/**
+ * Pastes a clipboard at bar `at`.
+ *  - 'replace' overwrites the target bars of the receiving tracks (adding bars at the end of the song if needed);
+ *    a whole-song clipboard also brings its meters and tempo changes.
+ *  - 'insert' first inserts as many new bars before `at` (every track shifts right), then fills them.
+ * Notes on strings a target track doesn't have are dropped.
+ */
+export function pasteBars(song: Song, clip: BarClipboard, at: number, mode: 'replace' | 'insert', targetTrackId?: string): PasteResult {
+  const n = clip.bars.length;
+  let next = song;
+  if (mode === 'insert') next = insertEmptyBars(next, at, clip.bars);
+  else if (at + n > next.bars.length) {
+    const missing = clip.bars.slice(next.bars.length - at);
+    next = insertEmptyBars(next, next.bars.length, missing);
+  }
+  const from = at;
+  const to = at + n - 1;
+  const inRange = (barIndex: number) => barIndex >= from && barIndex <= to;
+  if (clip.scope === 'all') {
+    next = {
+      ...next,
+      bars: next.bars.map((b) => {
+        if (!inRange(b.index)) return b;
+        const src = clip.bars[b.index - from];
+        const bar: Bar = { index: b.index, numerator: src.numerator, denominator: src.denominator };
+        if (src.tempoOverride !== undefined) bar.tempoOverride = src.tempoOverride;
+        return bar;
+      }),
+    };
+  }
+  const mapping = mapClipTracks(next, clip, targetTrackId);
+  const tracks = next.tracks.map((t): Track => {
+    const src = mapping.get(t.id);
+    if (!src) return t;
+    if (t.instrumentType === 'drums') {
+      const hits = src.hits
+        .map((h) => ({ ...h, id: uid('hit'), barIndex: h.barIndex + from }))
+        .filter((h) => h.tickOffset < barTicks(next.bars[h.barIndex] ?? { numerator: 4, denominator: 4 }));
+      return { ...t, hits: [...t.hits.filter((h) => !inRange(h.barIndex)), ...hits] };
+    }
+    const strings = t.tuning.length;
+    const beats = src.beats.map((b) => ({
+      ...b,
+      id: uid('beat'),
+      barIndex: b.barIndex + from,
+      notes: b.notes.filter((x) => x.stringIndex <= strings).map((x) => ({ ...x })),
+    }));
+    return { ...t, beats: [...t.beats.filter((b) => !inRange(b.barIndex)), ...beats] };
+  });
+  return { song: { ...next, tracks }, pastedTracks: mapping.size, bars: n };
+}
+
+/** Empties bars `start`..`end` of every track, or of `trackId` only (the bars themselves stay). */
+export function clearBars(song: Song, start: number, end: number, trackId?: string): Song {
+  const from = Math.min(start, end);
+  const to = Math.max(start, end);
+  const inRange = (barIndex: number) => barIndex >= from && barIndex <= to;
+  return {
+    ...song,
+    tracks: song.tracks.map((t): Track => {
+      if (trackId && t.id !== trackId) return t;
+      return t.instrumentType === 'drums' ? { ...t, hits: t.hits.filter((h) => !inRange(h.barIndex)) } : { ...t, beats: t.beats.filter((b) => !inRange(b.barIndex)) };
+    }),
+  };
+}
+
+/** Deletes bars `start`..`end`; the song always keeps at least one bar. */
+export function deleteBars(song: Song, start: number, end: number): Song {
+  const from = Math.max(0, Math.min(start, end));
+  const to = Math.min(song.bars.length - 1, Math.max(start, end));
+  let next = song;
+  for (let i = to; i >= from; i--) next = deleteBar(next, i);
+  return next;
+}

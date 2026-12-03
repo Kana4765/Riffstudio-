@@ -28,7 +28,7 @@ import { DrumGridEditor } from './components/DrumGridEditor';
 import { HomePage } from './components/HomePage';
 import { TabViewer } from './components/TabViewer';
 import { Arrangement } from './components/studio/Arrangement';
-import { BarMenu, ColorDialog, RenameDialog, ShortcutsDialog } from './components/studio/Dialogs';
+import { BarMenu, ColorDialog, RenameDialog, ShortcutsDialog, type BarRange, type ClipboardInfo } from './components/studio/Dialogs';
 import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
@@ -72,12 +72,17 @@ import {
   addBarAfter,
   applyFxPreset,
   applyTuning,
+  clearBars,
+  copyBars,
   createTrack,
-  deleteBar,
+  deleteBars,
   duplicateTrack,
+  isBarClipboard,
   normalizeSong,
+  pasteBars,
   setBarTimeSignature,
   updateTrack,
+  type BarClipboard,
   type NewTrackOptions,
 } from './utils/songOps';
 import {
@@ -151,6 +156,27 @@ function writeNumber(key: string, value: number): void {
   }
 }
 
+const CLIPBOARD_KEY = 'riffforge_bar_clipboard';
+
+/** The bar clipboard survives switching projects and restarts (copy a riff from one song into another). */
+function readClipboard(): BarClipboard | null {
+  try {
+    const raw = window.localStorage.getItem(CLIPBOARD_KEY);
+    const v: unknown = raw ? JSON.parse(raw) : null;
+    return isBarClipboard(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeClipboard(clip: BarClipboard): void {
+  try {
+    window.localStorage.setItem(CLIPBOARD_KEY, JSON.stringify(clip));
+  } catch {
+    // Too big or storage unavailable: the clipboard still works until the app closes.
+  }
+}
+
 /** Short groove used to preview a kit: kick + hats, snare on 2. */
 const KIT_PREVIEW: readonly [number, number, number][] = [
   [0, 36, 112],
@@ -182,6 +208,9 @@ export default function App() {
   const [editingKitId, setEditingKitId] = useState<string | null>(null);
   const [activeTrackId, setActiveTrackId] = useState<string>(() => song.tracks[0].id);
   const [rawCursor, setCursor] = useState<TabCursor>({ barIndex: 0, position: 0, stringIndex: 6 });
+  /** Multi-bar selection; only valid while `anchor` is still the cursor bar. */
+  const [barRange, setBarRange] = useState<{ anchor: number; end: number } | null>(null);
+  const [clipboard, setClipboard] = useState<BarClipboard | null>(readClipboard);
   const [pending, setPending] = useState<PendingRhythm>({ duration: 8, dotted: false, tuplet: false });
   const [transport, setTransport] = useState<TransportState>('stopped');
   // Re-render when a drum sample set finishes loading; the kit picker then reads the active kit's status.
@@ -223,6 +252,11 @@ export default function App() {
     ? { duration: cursorBeat.duration, dotted: cursorBeat.dotted, triplet: cursorBeat.tuplet === 3, isRest: cursorBeat.isRest }
     : { duration: pending.duration, dotted: pending.dotted, triplet: pending.tuplet, isRest: false };
   const editorVisible = isMobile ? mobileTab === 'edit' : lowerTab === 'edit';
+  const lastBar = song.bars.length - 1;
+  const selection: BarRange =
+    barRange && barRange.anchor === cursor.barIndex
+      ? { start: Math.min(barRange.anchor, barRange.end, lastBar), end: Math.min(Math.max(barRange.anchor, barRange.end), lastBar) }
+      : { start: cursor.barIndex, end: cursor.barIndex };
 
   const notify = useCallback(
     (text: string, kind: Toast['kind'] = 'info', action?: Toast['action']) => setToast({ id: Date.now(), text, kind, action }),
@@ -253,7 +287,7 @@ export default function App() {
   useEffect(() => engine.setSong(song), [engine, song]);
   useEffect(() => engine.setMetronome(metronome), [engine, metronome]);
   useEffect(() => engine.setSpeed(speed), [engine, speed]);
-  useEffect(() => engine.setLoopBar(loop ? cursor.barIndex : null), [engine, loop, cursor.barIndex]);
+  useEffect(() => engine.setLoopRange(loop ? selection : null), [engine, loop, selection.start, selection.end]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => engine.stop(), [engine]);
 
   useEffect(() => {
@@ -500,23 +534,90 @@ export default function App() {
   const selectBar = useCallback((barIndex: number) => setCursor((c) => ({ ...c, barIndex, position: 0 })), []);
 
   const addBar = useCallback(() => {
-    commit((s) => addBarAfter(s, cursor.barIndex));
-    setCursor((c) => ({ ...c, barIndex: cursor.barIndex + 1, position: 0 }));
-  }, [commit, cursor.barIndex]);
+    const after = selection.end;
+    commit((s) => addBarAfter(s, after));
+    setCursor((c) => ({ ...c, barIndex: after + 1, position: 0 }));
+  }, [commit, selection.end]);
+
+  const rangeText = (r: BarRange) => (r.start === r.end ? `bar ${r.start + 1}` : `bars ${r.start + 1}–${r.end + 1}`);
 
   const removeBar = useCallback(() => {
-    const n = cursor.barIndex + 1;
-    const only = song.bars.length <= 1;
-    commit((s) => deleteBar(s, cursor.barIndex));
-    setCursor((c) => ({ ...c, barIndex: Math.max(0, cursor.barIndex - (cursor.barIndex >= song.bars.length - 1 ? 1 : 0)), position: 0 }));
-    notify(only ? 'Cleared the bar' : `Deleted bar ${n}`, 'info', { label: 'Undo', run: history.undo });
-  }, [commit, cursor.barIndex, song.bars.length, notify, history.undo]);
+    const r = selection;
+    const all = r.end - r.start + 1 >= song.bars.length;
+    commit((s) => deleteBars(s, r.start, r.end));
+    setBarRange(null);
+    setCursor((c) => ({ ...c, barIndex: Math.max(0, Math.min(r.start, song.bars.length - 1 - (r.end - r.start + 1))), position: 0 }));
+    notify(all ? 'Cleared the song' : `Deleted ${rangeText(r)}`, 'info', { label: 'Undo', run: history.undo });
+  }, [commit, selection, song.bars.length, notify, history.undo]);
 
   const setTimeSig = useCallback(
     (numerator: number, denominator: number) =>
-      commit((s) => setBarTimeSignature(s, cursor.barIndex, numerator as TimeSigNumerator, denominator as TimeSigDenominator), `ts-${cursor.barIndex}`),
-    [commit, cursor.barIndex],
+      commit((s) => {
+        let next = s;
+        for (let i = selection.start; i <= selection.end; i++)
+          next = setBarTimeSignature(next, i, numerator as TimeSigNumerator, denominator as TimeSigDenominator);
+        return next;
+      }, `ts-${selection.start}-${selection.end}`),
+    [commit, selection.start, selection.end],
   );
+
+  const selectRange = useCallback(
+    (anchor: number, end: number) => {
+      clearDigitBuffer();
+      setCursor((c) => ({ ...c, barIndex: anchor, position: 0 }));
+      setBarRange({ anchor, end });
+    },
+    [clearDigitBuffer],
+  );
+
+  const copySelection = useCallback(
+    (scope: 'all' | 'track') => {
+      const clip = copyBars(song, selection.start, selection.end, scope === 'track' ? activeTrack.id : undefined);
+      setClipboard(clip);
+      writeClipboard(clip);
+      notify(`Copied ${rangeText(selection)}${scope === 'track' ? ` of ${activeTrack.name}` : ' (all tracks)'}`);
+    },
+    [song, selection, activeTrack.id, activeTrack.name, notify],
+  );
+
+  const paste = useCallback(
+    (mode: 'replace' | 'insert') => {
+      if (!clipboard) {
+        notify('Nothing copied yet: select bars and choose Copy first', 'error');
+        return;
+      }
+      const at = selection.start;
+      const result = pasteBars(song, clipboard, at, mode, activeTrack.id);
+      if (result.pastedTracks === 0) {
+        notify(
+          clipboard.scope === 'track'
+            ? `Can't paste ${clipboard.tracks[0]?.kind === 'drums' ? 'drums' : 'tab'} into ${activeTrack.name}: select a ${clipboard.tracks[0]?.kind === 'drums' ? 'drum' : 'guitar, bass or synth'} track`
+            : 'No matching tracks to paste into',
+          'error',
+        );
+        return;
+      }
+      commit(() => result.song);
+      selectRange(at, at + result.bars - 1);
+      const where = mode === 'insert' ? `Inserted ${result.bars} bar${result.bars === 1 ? '' : 's'} at bar ${at + 1}` : `Pasted ${result.bars} bar${result.bars === 1 ? '' : 's'} at bar ${at + 1}`;
+      notify(where, 'info', { label: 'Undo', run: history.undo });
+    },
+    [clipboard, selection.start, song, activeTrack.id, activeTrack.name, commit, selectRange, notify, history.undo],
+  );
+
+  const duplicateSelection = useCallback(() => {
+    const clip = copyBars(song, selection.start, selection.end);
+    const at = selection.end + 1;
+    const result = pasteBars(song, clip, at, 'insert');
+    commit(() => result.song);
+    selectRange(at, at + result.bars - 1);
+    notify(`Duplicated ${rangeText(selection)}`, 'info', { label: 'Undo', run: history.undo });
+  }, [song, selection, commit, selectRange, notify, history.undo]);
+
+  const clearTrackInSelection = useCallback(() => {
+    commit((s) => clearBars(s, selection.start, selection.end, activeTrack.id));
+    notify(`Cleared ${activeTrack.name} in ${rangeText(selection)}`, 'info', { label: 'Undo', run: history.undo });
+  }, [commit, selection, activeTrack.id, activeTrack.name, notify, history.undo]);
 
   const exportSongJson = useCallback(
     async (target: Song) => {
@@ -589,6 +690,15 @@ export default function App() {
       } else if (lower === 's') {
         e.preventDefault();
         saveSong();
+      } else if (lower === 'c' && !window.getSelection()?.toString()) {
+        e.preventDefault();
+        copySelection(e.shiftKey ? 'track' : 'all');
+      } else if (lower === 'v') {
+        e.preventDefault();
+        paste(e.shiftKey ? 'insert' : 'replace');
+      } else if (lower === 'd') {
+        e.preventDefault();
+        duplicateSelection();
       }
       return;
     }
@@ -868,12 +978,26 @@ export default function App() {
 
   const touch = isMobile || coarse;
   const selectedBar = song.bars[cursor.barIndex] ?? song.bars[0];
+  const clipboardInfo: ClipboardInfo | null = clipboard
+    ? {
+        bars: clipboard.bars.length,
+        scope: clipboard.scope,
+        trackName: clipboard.tracks[0]?.name,
+        fitsActiveTrack: clipboard.scope === 'all' || (clipboard.tracks[0]?.kind === 'drums') === isDrumTrack(activeTrack),
+      }
+    : null;
   const barMenu = (size: 'sm' | 'md' | 'lg' = 'sm') => (
     <BarMenu
-      bar={selectedBar}
-      barCount={song.bars.length}
+      bars={song.bars}
+      range={selection}
+      activeTrackName={activeTrack.name}
+      clipboard={clipboardInfo}
       loop={loop}
       size={size}
+      onCopy={copySelection}
+      onPaste={paste}
+      onDuplicate={duplicateSelection}
+      onClearTrack={clearTrackInSelection}
       onInsertAfter={addBar}
       onDelete={removeBar}
       onTimeSignature={setTimeSig}
@@ -921,6 +1045,7 @@ export default function App() {
       song={song}
       activeTrackId={activeTrack.id}
       selectedBar={cursor.barIndex}
+      selection={selection}
       loop={loop}
       zoom={zoom}
       onZoom={setZoom}
@@ -933,6 +1058,7 @@ export default function App() {
         else setLowerTab('edit');
       }}
       onSelectBar={selectBar}
+      onSelectRange={selectRange}
       onTrackChange={(id, patch) => changeTrack(id, patch)}
       onRename={setRenameTrackId}
       onRecolor={setColorTrackId}

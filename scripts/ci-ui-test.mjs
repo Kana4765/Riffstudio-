@@ -123,6 +123,36 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     check((await rulerBars(page)) === before + 2, 'the toast Undo brings it back');
   });
 
+  await step('copy, paste and duplicate bars', async () => {
+    const ruler = page.getByTestId('ruler');
+    const barBox = async (n) => page.locator('[data-testid="ruler"] button[title^="Bar "]').nth(n - 1).boundingBox();
+    const before = await rulerBars(page);
+    // Drag along the ruler from bar 1 to bar 2.
+    const b1 = await barBox(1);
+    const b2 = await barBox(2);
+    await page.mouse.move(b1.x + 10, b1.y + b1.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b2.x + 10, b2.y + b2.height / 2, { steps: 4 });
+    await page.mouse.up();
+    const label = await page.getByTestId('bar-menu').first().innerText();
+    check(/Bars 1–2/.test(label), `dragging along the ruler selects bars 1–2 (${label.replace(/\s+/g, ' ')})`);
+    await page.keyboard.press('Control+c');
+    check((await page.getByRole('status').innerText()).includes('Copied bars 1–2'), 'Ctrl+C copies them');
+    const last = await barBox(before);
+    await page.mouse.click(last.x + 10, last.y + last.height / 2);
+    await page.keyboard.press('Control+v');
+    const afterPaste = await rulerBars(page);
+    check(afterPaste === before + 1, `Ctrl+V on the last bar pastes 2 bars and extends the song (${before} → ${afterPaste})`);
+    check(/Bars \d+–\d+/.test(await page.getByTestId('bar-menu').first().innerText()), 'the pasted bars are selected');
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-duplicate').click();
+    check((await rulerBars(page)) === afterPaste + 2, 'Duplicate inserts a copy after the selection');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    check((await rulerBars(page)) === before, 'undo removes the pasted and duplicated bars');
+    void ruler;
+  });
+
   await step('add and delete a track', async () => {
     await page.getByTestId('add-track').click();
     await page.getByRole('radio', { name: /Bass/ }).click();

@@ -306,7 +306,8 @@ export class AudioEngine {
 
   private timerId: ReturnType<typeof setInterval> | null = null;
   private state: TransportState = 'stopped';
-  private loopBar: number | null = null;
+  /** Looped bars (inclusive), or null. */
+  private loop: { start: number; end: number } | null = null;
   private metronome = false;
   private speed = 1;
 
@@ -418,7 +419,10 @@ export class AudioEngine {
         const idx = events.findIndex((e) => e.tick > this.lastScheduledTick);
         this.schedEventIdx = idx < 0 ? events.length : idx;
       }
-      if (this.loopBar !== null && this.loopBar >= song.bars.length) this.loopBar = song.bars.length - 1;
+      if (this.loop) {
+        const last = song.bars.length - 1;
+        this.loop = { start: Math.min(this.loop.start, last), end: Math.min(this.loop.end, last) };
+      }
     }
   }
 
@@ -482,8 +486,13 @@ export class AudioEngine {
   }
 
   setLoopBar(barIndex: number | null): void {
-    this.loopBar = barIndex;
-    if (barIndex !== null) this.endTime = null;
+    this.setLoopRange(barIndex === null ? null : { start: barIndex, end: barIndex });
+  }
+
+  /** Loops bars `start`..`end` (inclusive); null turns the loop off. Takes effect at the next bar line. */
+  setLoopRange(range: { start: number; end: number } | null): void {
+    this.loop = range ? { start: Math.min(range.start, range.end), end: Math.max(range.start, range.end) } : null;
+    if (range) this.endTime = null;
   }
 
   setMetronome(enabled: boolean): void {
@@ -511,8 +520,8 @@ export class AudioEngine {
       barIndex = Math.min(this.pausedAt.barIndex, song.bars.length - 1);
       startTick = this.pausedAt.tick;
     }
-    if (this.loopBar !== null && barIndex !== this.loopBar) {
-      barIndex = this.loopBar;
+    if (this.loop && (barIndex < this.loop.start || barIndex > this.loop.end)) {
+      barIndex = this.loop.start;
       startTick = 0;
     }
     this.pausedAt = null;
@@ -609,7 +618,10 @@ export class AudioEngine {
       if (barEnd >= horizon) return;
 
       let next: number;
-      if (this.loopBar !== null) next = Math.min(this.loopBar, song.bars.length - 1);
+      if (this.loop) {
+        const after = this.schedBar + 1;
+        next = Math.min(after > this.loop.end || after < this.loop.start ? this.loop.start : after, song.bars.length - 1);
+      }
       else if (this.schedBar + 1 < song.bars.length) next = this.schedBar + 1;
       else {
         this.endTime = barEnd + 0.05;

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronLeft, Clock, Plus, Repeat, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ClipboardPaste, Clock, Copy, CopyPlus, Eraser, Plus, Repeat, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TRACK_COLORS } from '../../constants/presets';
 import { MAX_BPM, MIN_BPM, clampBpm, type Bar, type TimeSigDenominator, type TimeSigNumerator } from '../../types/song';
@@ -7,10 +7,30 @@ import { TimeSignaturePanel } from './Transport';
 
 // ------------------------------------------------------------------------------------------------ bar menu
 
+export interface BarRange {
+  start: number;
+  end: number;
+}
+
+export interface ClipboardInfo {
+  bars: number;
+  scope: 'all' | 'track';
+  /** Name of the copied track (scope 'track'). */
+  trackName?: string;
+  /** Whether it can be pasted into the active track (scope 'track'). */
+  fitsActiveTrack: boolean;
+}
+
 interface BarMenuProps {
-  bar: Bar;
-  barCount: number;
+  bars: Bar[];
+  range: BarRange;
+  activeTrackName: string;
+  clipboard: ClipboardInfo | null;
   loop: boolean;
+  onCopy: (scope: 'all' | 'track') => void;
+  onPaste: (mode: 'replace' | 'insert') => void;
+  onDuplicate: () => void;
+  onClearTrack: () => void;
   onInsertAfter: () => void;
   onDelete: () => void;
   onTimeSignature: (numerator: number, denominator: number) => void;
@@ -18,8 +38,27 @@ interface BarMenuProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
-/** "Bar N ▾": insert / delete bar, time signature, loop. Shared by the tracks view and both editors. */
-export function BarMenu({ bar, barCount, loop, onInsertAfter, onDelete, onTimeSignature, onToggleLoop, size = 'sm' }: BarMenuProps) {
+export function rangeLabel(r: BarRange): string {
+  return r.start === r.end ? `Bar ${r.start + 1}` : `Bars ${r.start + 1}–${r.end + 1}`;
+}
+
+/** "Bar N ▾" / "Bars N–M ▾": copy / paste / duplicate, insert / delete, time signature, loop. */
+export function BarMenu({
+  bars,
+  range,
+  activeTrackName,
+  clipboard,
+  loop,
+  onCopy,
+  onPaste,
+  onDuplicate,
+  onClearTrack,
+  onInsertAfter,
+  onDelete,
+  onTimeSignature,
+  onToggleLoop,
+  size = 'sm',
+}: BarMenuProps) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<'menu' | 'sig'>('menu');
   const ref = useRef<HTMLButtonElement>(null);
@@ -27,6 +66,18 @@ export function BarMenu({ bar, barCount, loop, onInsertAfter, onDelete, onTimeSi
     setOpen(false);
     setPage('menu');
   }, []);
+  const first = bars[range.start] ?? bars[0];
+  const count = range.end - range.start + 1;
+  const multi = count > 1;
+  const sameMeter = bars.slice(range.start, range.end + 1).every((b) => b.numerator === first.numerator && b.denominator === first.denominator);
+  const label = rangeLabel(range);
+  const what = multi ? `${count} bars` : 'bar';
+  const canPaste = clipboard !== null && (clipboard.scope === 'all' || clipboard.fitsActiveTrack);
+  const pasteWhat = clipboard ? `${clipboard.bars} bar${clipboard.bars === 1 ? '' : 's'}${clipboard.scope === 'track' ? ` into ${activeTrackName}` : ''}` : '';
+  const run = (fn: () => void) => () => {
+    fn();
+    close();
+  };
   return (
     <>
       <button
@@ -36,31 +87,59 @@ export function BarMenu({ bar, barCount, loop, onInsertAfter, onDelete, onTimeSi
         aria-haspopup="menu"
         aria-expanded={open}
         data-testid="bar-menu"
+        title="Bar actions: copy, paste, insert, delete, time signature, loop"
         className={cx(
-          'flex shrink-0 items-center gap-1.5 rounded-lg bg-ink-800 pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset ring-ink-700 hover:bg-ink-750',
+          'flex shrink-0 items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset hover:bg-ink-750',
+          multi ? 'bg-brand-500/15 ring-brand-500/50' : 'bg-ink-800 ring-ink-700',
           size === 'lg' ? 'h-11' : size === 'md' ? 'h-9' : 'h-8',
         )}
       >
-        Bar {bar.index + 1}
-        <span className="font-mono text-xs text-mist-400">
-          {bar.numerator}/{bar.denominator}
-        </span>
+        {label}
+        {!multi && (
+          <span className="font-mono text-xs text-mist-400">
+            {first.numerator}/{first.denominator}
+          </span>
+        )}
         <ChevronDown size={14} className="text-mist-400" />
       </button>
-      <Popover open={open} anchorRef={ref} onClose={close} title={`Bar ${bar.index + 1}`} align="end" width={290}>
+      <Popover open={open} anchorRef={ref} onClose={close} title={label} align="end" width={300}>
         {page === 'menu' ? (
           <MenuList
             onDone={() => undefined}
             items={[
-              { label: 'Insert bar after', icon: Plus, onSelect: () => (onInsertAfter(), close()), testId: 'bar-insert' },
-              { label: `Time signature (${bar.numerator}/${bar.denominator})…`, icon: Clock, onSelect: () => setPage('sig') },
-              { label: 'Loop this bar', icon: Repeat, checked: loop, onSelect: () => (onToggleLoop(), close()) },
-              { separator: true },
+              { label: `Copy ${what} (all tracks)`, icon: Copy, hint: 'Ctrl+C', onSelect: run(() => onCopy('all')), testId: 'bar-copy' },
+              { label: `Copy ${what} of ${activeTrackName} only`, icon: Copy, onSelect: run(() => onCopy('track')), testId: 'bar-copy-track' },
               {
-                label: barCount <= 1 ? 'Clear bar' : 'Delete bar',
+                label: clipboard ? `Paste ${pasteWhat} here` : 'Paste',
+                icon: ClipboardPaste,
+                hint: 'Ctrl+V',
+                disabled: !canPaste,
+                onSelect: run(() => onPaste('replace')),
+                testId: 'bar-paste',
+              },
+              {
+                label: clipboard ? `Insert ${clipboard.bars} copied bar${clipboard.bars === 1 ? '' : 's'} before ${label.toLowerCase().replace(/–.*/, '')}` : 'Insert copied bars',
+                icon: ClipboardPaste,
+                disabled: !canPaste,
+                onSelect: run(() => onPaste('insert')),
+                testId: 'bar-paste-insert',
+              },
+              { label: `Duplicate ${what}`, icon: CopyPlus, hint: 'Ctrl+D', onSelect: run(onDuplicate), testId: 'bar-duplicate' },
+              { separator: true },
+              { label: 'Insert empty bar after', icon: Plus, onSelect: run(onInsertAfter), testId: 'bar-insert' },
+              {
+                label: sameMeter ? `Time signature (${first.numerator}/${first.denominator})…` : 'Time signature…',
+                icon: Clock,
+                onSelect: () => setPage('sig'),
+              },
+              { label: multi ? 'Loop these bars' : 'Loop this bar', icon: Repeat, checked: loop, onSelect: run(onToggleLoop) },
+              { separator: true },
+              { label: `Clear ${activeTrackName} in ${multi ? 'these bars' : 'this bar'}`, icon: Eraser, onSelect: run(onClearTrack), testId: 'bar-clear' },
+              {
+                label: bars.length <= count ? `Clear ${what}` : `Delete ${what}`,
                 icon: Trash2,
                 danger: true,
-                onSelect: () => (onDelete(), close()),
+                onSelect: run(onDelete),
                 testId: 'bar-delete',
               },
             ]}
@@ -68,9 +147,15 @@ export function BarMenu({ bar, barCount, loop, onInsertAfter, onDelete, onTimeSi
         ) : (
           <div>
             <button type="button" onClick={() => setPage('menu')} className="flex h-9 items-center gap-1 rounded-lg px-2 text-sm text-mist-300 hover:bg-ink-750">
-              <ChevronLeft size={16} /> Bar {bar.index + 1}
+              <ChevronLeft size={16} /> {label}
             </button>
-            <TimeSignaturePanel numerator={bar.numerator} denominator={bar.denominator} barNumber={bar.index + 1} onChange={onTimeSignature} />
+            <TimeSignaturePanel
+              numerator={first.numerator}
+              denominator={first.denominator}
+              barNumber={range.start + 1}
+              barLabel={multi ? `bars ${range.start + 1}–${range.end + 1}` : undefined}
+              onChange={onTimeSignature}
+            />
           </div>
         )}
       </Popover>
@@ -175,6 +260,10 @@ const SHORTCUTS: [string, string[]][] = [
   ['Undo', ['Ctrl', 'Z']],
   ['Redo', ['Ctrl', 'Y']],
   ['Save project file', ['Ctrl', 'S']],
+  ['Select several bars', ['Shift', 'click']],
+  ['Copy bars (all tracks) / this track only', ['Ctrl', 'C', '/', 'Ctrl', 'Shift', 'C']],
+  ['Paste over the selection / insert before it', ['Ctrl', 'V', '/', 'Ctrl', 'Shift', 'V']],
+  ['Duplicate the selected bars', ['Ctrl', 'D']],
   ['Move cursor', ['←', '→', '↑', '↓']],
   ['Enter fret (two digits for 10–24)', ['0', '…', '9']],
   ['Longer / shorter note', ['+', '−']],
@@ -195,9 +284,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
           <div key={name} className="contents">
             <dt className="text-mist-300">{name}</dt>
             <dd className="flex items-center justify-end gap-1">
-              {keys.map((k) => (
-                <Kbd key={k}>{k}</Kbd>
-              ))}
+              {keys.map((k, i) => (k === '/' ? <span key={i} className="px-0.5 text-mist-500">/</span> : <Kbd key={i}>{k}</Kbd>))}
             </dd>
           </div>
         ))}

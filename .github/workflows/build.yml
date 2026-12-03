@@ -40,6 +40,7 @@ jobs:
             curl -sSfL -o "gp-samples/$(echo $f | tr '/' '_')" "https://raw.githubusercontent.com/CoderLine/alphaTab/main/packages/alphatab/test-data/$f" || echo "missing $f"
           done
           npx tsx scripts/ci-gp-test.ts
+          npx tsx scripts/ci-songops-test.ts
 
       - uses: actions/upload-artifact@v4
         if: always()
