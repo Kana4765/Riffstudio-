@@ -64,7 +64,7 @@ await tour('desktop', { viewport: { width: 1440, height: 900 }, deviceScaleFacto
 await tour('landscape', { viewport: { width: 915, height: 412 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps.landscape ?? []);
 await tour('tablet', { viewport: { width: 1024, height: 768 }, deviceScaleFactor: 1, hasTouch: true }, steps.tablet ?? steps.desktop);
 await tour('small', { viewport: { width: 360, height: 740 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps.small ?? []);
-await tour('landscape-small', { viewport: { width: 740, height: 360 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps['landscape-small'] ?? []);
+await tour('landscape-small', { viewport: { width: 800, height: 360 }, deviceScaleFactor: 1.5, isMobile: true, hasTouch: true }, steps['landscape-small'] ?? []);
 
 writeFileSync(join(outDir, 'report.txt'), report.join('\n') + '\n');
 console.log(report.join('\n'));

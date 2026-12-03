@@ -64,7 +64,7 @@ export default ({ waitTab }) => {
       }],
       ['mixer', async (page) => id(page, 'tab-mixer')],
     ],
-    /** A narrow landscape phone (740 × 360): the keypad wraps to three rows. */
+    /** A common 360 × 800 phone in landscape: the keypad must still be two rows. */
     'landscape-small': [
       ['editor', async (page) => {
         await openBand(page);
