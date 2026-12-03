@@ -24,3 +24,12 @@ export function trackSubtitle(track: Track): string {
   }
   return `${INSTRUMENT_LABELS[track.instrumentType]} · ${track.tuningPreset}`;
 }
+
+/** Short tag for tight spaces (track headers, mixer strips): the tuning, or the kit. */
+export function trackTag(track: Track): string {
+  if (isDrumTrack(track)) {
+    const kit = track.kit ?? 'rock';
+    return isBuiltInKit(kit) ? `${builtInKitLabel(kit)} kit` : `${track.kitName ?? 'Custom'} kit`;
+  }
+  return track.tuningPreset;
+}

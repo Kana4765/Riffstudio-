@@ -89,14 +89,14 @@ export function BarMenu({
         data-testid="bar-menu"
         title="Bar actions: copy, paste, insert, delete, time signature, loop"
         className={cx(
-          'flex shrink-0 items-center gap-1.5 rounded-lg pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset hover:bg-ink-750',
-          multi ? 'bg-brand-500/15 ring-brand-500/50' : 'bg-ink-800 ring-ink-700',
+          'hi flex shrink-0 items-center gap-1.5 rounded-md pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset hover:bg-ink-800',
+          multi ? 'bg-brand-500/[0.14] ring-brand-500/60' : 'bg-ink-850 ring-line',
           size === 'lg' ? 'h-11' : size === 'md' ? 'h-9' : 'h-8',
         )}
       >
         {label}
         {!multi && (
-          <span className="font-mono text-xs text-mist-400">
+          <span className="digits text-[11px] text-mist-400">
             {first.numerator}/{first.denominator}
           </span>
         )}
@@ -146,7 +146,7 @@ export function BarMenu({
           />
         ) : (
           <div>
-            <button type="button" onClick={() => setPage('menu')} className="flex h-9 items-center gap-1 rounded-lg px-2 text-sm text-mist-300 hover:bg-ink-750">
+            <button type="button" onClick={() => setPage('menu')} className="flex h-9 items-center gap-1 rounded-md px-2 text-[13px] text-mist-300 hover:bg-white/[0.06]">
               <ChevronLeft size={16} /> {label}
             </button>
             <TimeSignaturePanel
@@ -241,7 +241,7 @@ export function ColorDialog({ open, trackName, value, onClose, onSelect }: Color
               onSelect(c);
               onClose();
             }}
-            className={cx('aspect-square w-full rounded-xl ring-offset-2 ring-offset-ink-850', c === value ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
+            className={cx('aspect-square w-full rounded-[3px] ring-offset-2 ring-offset-ink-900', c === value ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
             style={{ backgroundColor: c }}
           />
         ))}

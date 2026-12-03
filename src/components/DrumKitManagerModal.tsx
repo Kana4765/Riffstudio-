@@ -55,7 +55,7 @@ function errText(err: unknown): string {
 }
 
 const btn =
-  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-ink-700 bg-ink-800 px-3 text-sm font-medium text-zinc-100 hover:bg-ink-750 active:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-35';
+  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-ink-800 px-3 text-sm font-medium text-zinc-100 hover:bg-ink-750 active:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-35';
 
 function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: BuiltInDrumKitId) => void; onCancel: () => void }) {
   const [name, setName] = useState('');
@@ -284,7 +284,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
         onKeyDown={(e) => e.stopPropagation()}
         className="flex h-full w-full flex-col overflow-hidden bg-ink-850 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:h-[88dvh] sm:max-w-5xl sm:rounded-2xl sm:ring-1 sm:ring-ink-700 sm:pt-0 sm:pb-0"
       >
-        <header className="flex shrink-0 items-center gap-2 border-b border-ink-700 px-3 py-2">
+        <header className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
           <h2 className="flex-1 text-base font-semibold text-zinc-50">Your drum kits</h2>
           <button type="button" aria-label="Close kit manager" onClick={close} className={cx(btn, 'border-transparent bg-transparent')}>
             <X size={18} />
@@ -293,7 +293,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* Kit list */}
-          <aside className="flex shrink-0 flex-col gap-2 border-b border-ink-700 p-3 md:w-64 md:border-r md:border-b-0">
+          <aside className="flex shrink-0 flex-col gap-2 border-b border-line p-3 md:w-64 md:border-r md:border-b-0">
             {creating ? (
               <NewKitForm
                 onCancel={() => setCreating(false)}
@@ -346,7 +346,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                   onClick={() => setSelectedId(k.id)}
                   className={cx(
                     'flex min-h-11 shrink-0 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left',
-                    k.id === selectedId ? 'border-brand-500 bg-brand-500/10' : 'border-ink-700 bg-ink-950 hover:bg-ink-800',
+                    k.id === selectedId ? 'border-brand-500 bg-brand-500/10' : 'border-line bg-ink-950 hover:bg-ink-800',
                   )}
                 >
                   <span className="max-w-[12rem] truncate text-sm font-semibold text-zinc-100">{k.name}</span>
@@ -446,7 +446,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-ink-700 bg-ink-950 p-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink-950 p-2">
                   <label className="flex items-center gap-2 text-xs text-mist-400">
                     Fallback kit for empty slots
                     <select
@@ -497,7 +497,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                         key={note}
                         className={cx(
                           'flex flex-wrap items-center gap-2 rounded-xl border p-2',
-                          isRec ? 'border-danger-500/60 bg-danger-500/10' : 'border-ink-700 bg-ink-900',
+                          isRec ? 'border-danger-500/60 bg-danger-500/10' : 'border-line bg-ink-900',
                         )}
                       >
                         <div className="flex min-w-[10rem] flex-1 flex-col">
@@ -508,7 +508,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                             <span className="flex items-center gap-2 text-[11px] text-danger-400">
                               <span className="h-2 w-2 animate-pulse rounded-full bg-danger-500" />
                               Recording {elapsed.toFixed(1)} / {MAX_RECORD_SECONDS}s — hit the drum
-                              <span className="h-1.5 w-20 overflow-hidden rounded-full bg-ink-700">
+                              <span className="h-1.5 w-20 overflow-hidden rounded-[1px] bg-well">
                                 <span className="block h-full bg-go-400" style={{ width: `${Math.round(Math.sqrt(level) * 100)}%` }} />
                               </span>
                             </span>

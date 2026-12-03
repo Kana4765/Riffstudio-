@@ -32,18 +32,16 @@ function Pedal({
   return (
     <section
       aria-label={`${name} pedal`}
-      className={cx('flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl ring-1 transition-opacity', enabled ? 'ring-ink-600' : 'ring-ink-700')}
-      style={{ background: `linear-gradient(180deg, ${color}${enabled ? '2e' : '14'} 0%, #191b20 55%)` }}
+      className={cx('flex min-w-0 flex-1 flex-col overflow-hidden rounded-md border bg-ink-900 transition-colors', enabled ? 'border-line-strong' : 'border-line')}
     >
-      <header className="flex items-center gap-2 px-4 pt-3">
-        <span
-          className="h-2.5 w-2.5 rounded-full"
-          style={{ backgroundColor: enabled ? '#ff3b3b' : '#3a2626', boxShadow: enabled ? '0 0 10px #ff3b3b' : 'none' }}
-          aria-hidden
-        />
-        <h3 className="text-sm font-bold tracking-wide" style={{ color: enabled ? color : '#9196a1' }}>
+      {/* Enclosure paint strip and name plate. */}
+      <span className="h-1 w-full shrink-0" style={{ backgroundColor: color, opacity: enabled ? 1 : 0.35 }} aria-hidden />
+      <header className="hi flex items-center gap-2 border-b border-line bg-ink-850 px-3 py-2">
+        <span className={cx('h-2 w-2 rounded-full ring-1 ring-black/60', enabled ? 'bg-[#ff3b3b]' : 'bg-[#3a2626]')} aria-hidden />
+        <h3 className="micro" style={{ color: enabled ? color : '#9196a1' }}>
           {name}
         </h3>
+        <span className="micro ml-auto text-mist-500">{enabled ? 'On' : 'Bypass'}</span>
       </header>
       <div className="flex flex-1 items-start justify-around gap-2 px-3 py-3">{children}</div>
       <button
@@ -51,9 +49,9 @@ function Pedal({
         onClick={onToggle}
         aria-pressed={enabled}
         title={enabled ? `Bypass ${name}` : `Turn ${name} on`}
-        className="mx-3 mb-3 flex h-11 items-center justify-center gap-2 rounded-xl bg-ink-950/70 text-sm font-semibold ring-1 ring-ink-600 hover:bg-ink-950"
+        className="hi mx-3 mb-3 flex h-11 items-center justify-center gap-2 rounded-md bg-ink-850 text-[13px] font-semibold ring-1 ring-inset ring-line hover:bg-ink-800 active:bg-ink-750"
       >
-        <span className={cx('h-3 w-3 rounded-full ring-2', enabled ? 'bg-zinc-200 ring-zinc-400' : 'bg-ink-700 ring-ink-600')} />
+        <span className={cx('h-2.5 w-5 rounded-[2px] ring-1 ring-black/60', enabled ? 'bg-zinc-200' : 'bg-ink-700')} />
         <span className={enabled ? 'text-zinc-50' : 'text-mist-400'}>{enabled ? 'On' : 'Bypassed'}</span>
       </button>
     </section>
@@ -71,7 +69,7 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
     <div className="touch-pan flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-ink-950 p-4" data-testid="pedalboard">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          <div className="text-xs font-medium text-mist-400">Tone preset</div>
+          <div className="micro text-mist-500">Tone preset</div>
           <div className="text-sm font-semibold text-zinc-50">{isCustom ? `${fx.preset} (edited)` : fx.preset}</div>
         </div>
         <Button icon={Volume2} onClick={onTest} size={compact ? 'lg' : 'md'}>
@@ -86,8 +84,8 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
             onClick={() => onPreset(p)}
             aria-pressed={fx.preset === p}
             className={cx(
-              'flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium ring-1 ring-inset',
-              fx.preset === p ? 'bg-brand-500 text-ink-950 ring-brand-500' : 'bg-ink-800 text-zinc-200 ring-ink-700 hover:bg-ink-750',
+              'flex h-9 shrink-0 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium ring-1 ring-inset transition-colors',
+              fx.preset === p ? 'bg-brand-500/[0.14] text-brand-300 ring-brand-500/70' : 'hi bg-ink-850 text-zinc-200 ring-line hover:bg-ink-800',
             )}
           >
             {fx.preset === p && <Check size={14} />}
@@ -171,10 +169,10 @@ export function KitPicker({ track, customKits, status, onSelectKit, onPreview, o
     return (
       <div
         key={id}
-        className={cx('relative flex items-center gap-3 rounded-xl p-3 transition-colors', selected ? 'bg-ink-800 ring-2 ring-brand-500' : 'bg-ink-900 ring-1 ring-ink-700 hover:bg-ink-850')}
+        className={cx('relative flex items-center gap-3 rounded-md border p-2.5 transition-colors', selected ? 'border-brand-500/70 bg-ink-850' : 'border-line bg-ink-900 hover:bg-ink-850')}
       >
         <button type="button" onClick={() => onSelectKit(id)} aria-pressed={selected} className="flex min-w-0 flex-1 items-center gap-3 text-left" data-testid={`kit-${id}`}>
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-sm font-bold" style={{ backgroundColor: `${color}26`, color }}>
+          <span className="micro flex h-10 w-10 shrink-0 items-center justify-center rounded-[3px] border border-line" style={{ backgroundColor: `${color}1f`, color }}>
             {name.slice(0, 2)}
           </span>
           <span className="min-w-0 flex-1">
@@ -191,9 +189,9 @@ export function KitPicker({ track, customKits, status, onSelectKit, onPreview, o
           onClick={() => onPreview(id)}
           aria-label={`Preview ${name}`}
           title="Preview"
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink-750 text-zinc-100 ring-1 ring-ink-600 hover:bg-ink-700"
+          className="hi flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-ink-850 text-zinc-100 ring-1 ring-inset ring-line hover:bg-ink-800 active:bg-ink-750"
         >
-          <Play size={15} fill="currentColor" className="ml-0.5" />
+          <Play size={14} fill="currentColor" strokeWidth={0} />
         </button>
       </div>
     );
@@ -202,7 +200,7 @@ export function KitPicker({ track, customKits, status, onSelectKit, onPreview, o
     <div className="touch-pan flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-ink-950 p-4" data-testid="kit-picker">
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
-          <div className="text-xs font-medium text-mist-400">Drum kit</div>
+          <div className="micro text-mist-500">Drum kit</div>
           <KitStatusLine status={status} custom={customKit} />
         </div>
       </div>
@@ -210,7 +208,7 @@ export function KitPicker({ track, customKits, status, onSelectKit, onPreview, o
         {DRUM_KITS.map((k) => card(k.id, k.label, k.description, KIT_COLORS[k.id]))}
       </div>
       <div className="flex items-center gap-2 pt-2">
-        <h3 className="mr-auto text-sm font-semibold text-zinc-100">Your kits</h3>
+        <h3 className="micro mr-auto text-mist-300">Your kits</h3>
         <Button icon={Library} onClick={onManageKits} size={compact ? 'lg' : 'md'} testId="manage-kits">
           Manage kits
         </Button>

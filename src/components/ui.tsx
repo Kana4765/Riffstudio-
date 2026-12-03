@@ -23,19 +23,19 @@ type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'go';
 type ButtonSize = 'sm' | 'md' | 'lg';
 
 const BUTTON_BASE =
-  'inline-flex shrink-0 items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40';
+  'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-500 text-ink-950 hover:bg-brand-400 active:bg-brand-600 font-semibold',
-  secondary: 'bg-ink-800 text-zinc-100 ring-1 ring-inset ring-ink-700 hover:bg-ink-750 active:bg-ink-700',
-  ghost: 'text-mist-300 hover:bg-ink-800 hover:text-zinc-100 active:bg-ink-750',
-  danger: 'bg-danger-500 text-white hover:bg-danger-400 font-semibold',
-  go: 'bg-go-500 text-ink-950 hover:bg-go-400 font-semibold',
+  primary: 'hi bg-brand-500 text-ink-950 hover:bg-brand-400 active:bg-brand-600 font-semibold',
+  secondary: 'hi bg-ink-850 text-zinc-100 ring-1 ring-inset ring-line hover:bg-ink-800 active:bg-ink-750',
+  ghost: 'text-mist-300 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]',
+  danger: 'hi bg-danger-500 text-white hover:bg-danger-400 font-semibold',
+  go: 'hi bg-go-500 text-ink-950 hover:bg-go-400 font-semibold',
 };
 
 const BUTTON_SIZES: Record<ButtonSize, string> = {
   sm: 'h-8 px-2.5 text-xs',
-  md: 'h-9 px-3 text-sm',
+  md: 'h-9 px-3 text-[13px]',
   lg: 'h-11 px-4 text-sm',
 };
 
@@ -126,14 +126,14 @@ export function IconButton({
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+        'inline-flex shrink-0 items-center justify-center gap-1.5 rounded-md transition-colors disabled:cursor-not-allowed disabled:opacity-35',
         ICON_BUTTON_SIZES[size],
         showLabel ? 'px-2.5 text-sm font-medium' : 'px-0',
         active
           ? TONE_ACTIVE[tone]
           : variant === 'secondary'
-            ? 'bg-ink-800 text-zinc-200 ring-1 ring-inset ring-ink-700 hover:bg-ink-750'
-            : 'text-mist-300 hover:bg-ink-800 hover:text-zinc-50 active:bg-ink-750',
+            ? 'hi bg-ink-850 text-zinc-200 ring-1 ring-inset ring-line hover:bg-ink-800'
+            : 'text-mist-300 hover:bg-white/[0.05] hover:text-zinc-50 active:bg-white/[0.08]',
         className,
       )}
     >
@@ -161,9 +161,19 @@ interface SegmentedProps<T extends string | number> {
   className?: string;
 }
 
+/** Selected state shared by segment bars and tool buttons: amber wash with an amber "LED" edge at the bottom. */
+const SEG_ON = 'bg-brand-500/[0.14] text-brand-300 shadow-[inset_0_-2px_0_var(--color-brand-500)]';
+const SEG_OFF = 'text-mist-300 hover:bg-white/[0.05] hover:text-zinc-50 active:bg-white/[0.08]';
+const SEG_HEIGHTS: Record<ButtonSize, string> = { sm: 'h-7 text-xs', md: 'h-8 text-[13px]', lg: 'h-11 min-w-11 text-sm' };
+
+/** Hardware-style segment bar: one recessed housing, 1px hairline dividers, amber for the selected segment. */
 export function Segmented<T extends string | number>({ value, options, onChange, ariaLabel, size = 'md', fullWidth, className }: SegmentedProps<T>) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cx('flex shrink-0 rounded-lg bg-ink-950 p-0.5 ring-1 ring-inset ring-ink-700', fullWidth && 'w-full', className)}>
+    <div
+      role="radiogroup"
+      aria-label={ariaLabel}
+      className={cx('flex shrink-0 items-stretch divide-x divide-line overflow-hidden rounded-md border border-line bg-ink-950', fullWidth && 'w-full', className)}
+    >
       {options.map((o) => {
         const selected = o.value === value;
         return (
@@ -175,10 +185,10 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cx(
-              'flex items-center justify-center rounded-md px-2.5 font-medium whitespace-nowrap tabular-nums transition-colors',
-              size === 'sm' ? 'h-7 text-xs' : size === 'lg' ? 'h-10 min-w-10 text-sm' : 'h-8 text-[13px]',
+              'flex items-center justify-center px-2.5 font-medium whitespace-nowrap tabular-nums transition-colors',
+              SEG_HEIGHTS[size],
               fullWidth && 'flex-1',
-              selected ? 'bg-ink-700 text-zinc-50 shadow-sm' : 'text-mist-400 hover:text-zinc-100',
+              selected ? SEG_ON : SEG_OFF,
             )}
           >
             {o.label}
@@ -186,6 +196,51 @@ export function Segmented<T extends string | number>({ value, options, onChange,
         );
       })}
     </div>
+  );
+}
+
+/** A housing for related tool buttons (rhythm, techniques, edit actions), separated by 1px dividers. */
+export function ToolGroup({ label, children, className }: { label: string; children: ReactNode; className?: string }) {
+  return (
+    <div role="group" aria-label={label} className={cx('hi flex shrink-0 items-stretch divide-x divide-line overflow-hidden rounded-md border border-line bg-ink-850', className)}>
+      {children}
+    </div>
+  );
+}
+
+interface ToolButtonProps {
+  onClick: () => void;
+  children: ReactNode;
+  /** Toggle state; leave undefined for plain actions. */
+  active?: boolean;
+  title?: string;
+  ariaLabel?: string;
+  disabled?: boolean;
+  size?: ButtonSize;
+  className?: string;
+  testId?: string;
+}
+
+/** Flat button that lives inside a ToolGroup. */
+export function ToolButton({ onClick, children, active, title, ariaLabel, disabled, size = 'sm', className, testId }: ToolButtonProps) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={ariaLabel}
+      aria-pressed={active === undefined ? undefined : active}
+      disabled={disabled}
+      onClick={onClick}
+      data-testid={testId}
+      className={cx(
+        'flex shrink-0 items-center justify-center gap-1 px-2.5 font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+        SEG_HEIGHTS[size],
+        active ? SEG_ON : SEG_OFF,
+        className,
+      )}
+    >
+      {children}
+    </button>
   );
 }
 
@@ -211,9 +266,9 @@ export function Chip({ active, onClick, children, title, size = 'md', className,
       disabled={disabled}
       onClick={onClick}
       className={cx(
-        'inline-flex shrink-0 items-center justify-center gap-1 rounded-lg font-medium whitespace-nowrap transition-colors disabled:opacity-35',
+        'inline-flex shrink-0 items-center justify-center gap-1 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-35',
         size === 'sm' ? 'h-7 px-2 text-xs' : size === 'lg' ? 'h-11 min-w-11 px-3 text-sm' : 'h-8 px-2.5 text-[13px]',
-        active ? 'bg-brand-500 text-ink-950 font-semibold' : 'bg-ink-800 text-mist-300 ring-1 ring-inset ring-ink-700 hover:bg-ink-750 hover:text-zinc-100',
+        active ? 'hi bg-brand-500 text-ink-950 font-semibold' : 'hi bg-ink-850 text-mist-300 ring-1 ring-inset ring-line hover:bg-ink-800 hover:text-zinc-100',
         className,
       )}
     >
@@ -223,30 +278,31 @@ export function Chip({ active, onClick, children, title, size = 'md', className,
 }
 
 export function Divider({ vertical = true, className }: { vertical?: boolean; className?: string }) {
-  return <div className={cx(vertical ? 'mx-1 h-6 w-px' : 'my-1 h-px w-full', 'shrink-0 bg-ink-700', className)} />;
+  return <div className={cx(vertical ? 'mx-1 h-5 w-px' : 'my-1 h-px w-full', 'shrink-0 bg-line', className)} />;
 }
 
 export function Kbd({ children }: { children: ReactNode }) {
   return (
-    <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-ink-600 bg-ink-800 px-1 font-mono text-[11px] text-mist-300">
+    <kbd className="hi inline-flex h-5 min-w-5 items-center justify-center rounded-sm border border-line-strong bg-ink-850 px-1 font-mono text-[11px] text-mist-300">
       {children}
     </kbd>
   );
 }
 
+/** Upper-case micro label above a field or a group. */
 export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor?: string }) {
   return (
-    <label htmlFor={htmlFor} className="mb-1.5 block text-xs font-medium text-mist-400">
+    <label htmlFor={htmlFor} className="micro mb-1.5 block text-mist-500">
       {children}
     </label>
   );
 }
 
 export const inputClass =
-  'h-11 w-full rounded-lg bg-ink-950 px-3 text-sm text-zinc-100 ring-1 ring-inset ring-ink-700 outline-none placeholder:text-mist-500 focus:ring-2 focus:ring-brand-500';
+  'well h-11 w-full rounded-md px-3 text-sm text-zinc-100 ring-1 ring-inset ring-line outline-none placeholder:text-mist-500 focus:ring-brand-500';
 
 export const selectClass =
-  'h-9 rounded-lg bg-ink-800 pl-3 text-sm text-zinc-100 ring-1 ring-inset ring-ink-700 outline-none hover:bg-ink-750 focus:ring-2 focus:ring-brand-500';
+  'hi h-9 rounded-md bg-ink-850 pl-3 text-[13px] text-zinc-100 ring-1 ring-inset ring-line outline-none hover:bg-ink-800 focus:ring-brand-500';
 
 // ------------------------------------------------------------------------------------------------ knob & fader
 
@@ -351,14 +407,17 @@ export function Knob({
         }}
       >
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
-          <path d={arc(-135, 135)} stroke="#2c3038" strokeWidth={3.5} fill="none" strokeLinecap="round" />
-          {Math.abs(angle - start) > 1 && <path d={arc(Math.min(start, angle), Math.max(start, angle))} stroke={color} strokeWidth={3.5} fill="none" strokeLinecap="round" />}
-          <circle cx={c} cy={c} r={r - 6} fill="#262930" stroke="#3a3f49" strokeWidth={1} />
-          <line x1={c} y1={c} x2={px} y2={py} stroke="#f1f2f4" strokeWidth={2.5} strokeLinecap="round" />
+          {/* Recessed value ring, then the lit segment. */}
+          <path d={arc(-135, 135)} stroke="#08090b" strokeWidth={4} fill="none" strokeLinecap="butt" />
+          {Math.abs(angle - start) > 1 && <path d={arc(Math.min(start, angle), Math.max(start, angle))} stroke={color} strokeWidth={4} fill="none" strokeLinecap="butt" />}
+          {/* Machined cap with a single top-edge highlight. */}
+          <circle cx={c} cy={c} r={r - 6} fill="#22252b" stroke="#000" strokeOpacity={0.6} strokeWidth={1} />
+          <circle cx={c} cy={c} r={r - 7} fill="none" stroke="#fff" strokeOpacity={0.07} strokeWidth={1} strokeDasharray={`${(r - 7) * 1.6} ${(r - 7) * 10}`} transform={`rotate(-170 ${c} ${c})`} />
+          <line x1={c + (px - c) * 0.35} y1={c + (py - c) * 0.35} x2={px} y2={py} stroke="#f1f2f4" strokeWidth={2} strokeLinecap="butt" />
         </svg>
       </div>
-      {!hideLabel && <span className="text-[11px] font-medium text-mist-400">{label}</span>}
-      <span className="font-mono text-[11px] text-zinc-300 tabular-nums">{format(value)}</span>
+      {!hideLabel && <span className="micro text-mist-500">{label}</span>}
+      <span className="digits text-[11px] text-zinc-300">{format(value)}</span>
     </div>
   );
 }
@@ -372,6 +431,8 @@ interface FaderProps {
   defaultValue?: number;
 }
 
+const FADER_TICKS = [0, -6, -12, -24, -48].map((db) => ({ db, v: Math.pow(10, db / 32) }));
+
 /** Vertical channel fader (0–1). Drag anywhere on the track, wheel, arrow keys; double-click resets. */
 export function Fader({ value, onChange, color, label, height = 180, defaultValue = 0.8 }: FaderProps) {
   const trackRef = useRef<HTMLDivElement>(null);
@@ -383,7 +444,9 @@ export function Fader({ value, onChange, color, label, height = 180, defaultValu
     const rect = el.getBoundingClientRect();
     set((rect.bottom - clientY) / rect.height);
   };
-  const thumbH = 28;
+  const thumbH = 24;
+  /** Centre of the cap for a fader value, as a CSS length from the bottom. */
+  const at = (v: number) => `calc(${v * 100}% - ${(thumbH * v).toFixed(1)}px + ${thumbH / 2}px)`;
   return (
     <div
       ref={trackRef}
@@ -424,13 +487,20 @@ export function Fader({ value, onChange, color, label, height = 180, defaultValu
         }
       }}
     >
-      <div className="absolute top-0 bottom-0 w-1.5 rounded-full bg-ink-950 ring-1 ring-ink-700" />
-      <div className="absolute bottom-0 w-1.5 rounded-full" style={{ height: `${value * 100}%`, backgroundColor: color, opacity: 0.85 }} />
+      {/* Scale: 0, −6, −12, −24 and −48 dB on the engine's volume^1.6 curve. */}
+      {FADER_TICKS.map((t) => (
+        <div key={t.db} className="pointer-events-none absolute inset-x-0 flex justify-between" style={{ bottom: at(t.v) }} aria-hidden>
+          <span className={cx('h-px', t.db === 0 ? 'w-2.5 bg-mist-400/70' : 'w-1.5 bg-mist-500/50')} />
+          <span className={cx('h-px', t.db === 0 ? 'w-2.5 bg-mist-400/70' : 'w-1.5 bg-mist-500/50')} />
+        </div>
+      ))}
+      <div className="absolute top-0 bottom-0 w-[5px] rounded-[1px] bg-well ring-1 ring-line" />
+      <div className="absolute bottom-0 w-[5px] rounded-[1px]" style={{ height: `${value * 100}%`, backgroundColor: color, opacity: 0.8 }} />
       <div
-        className="pointer-events-none absolute left-1/2 w-9 -translate-x-1/2 rounded-md bg-gradient-to-b from-zinc-200 to-zinc-400 shadow-md ring-1 ring-black/40"
+        className="pointer-events-none absolute left-1/2 w-7 -translate-x-1/2 rounded-[2px] bg-[#c4c7cd] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_0_rgba(0,0,0,0.22),0_0_0_1px_rgba(0,0,0,0.65)]"
         style={{ height: thumbH, bottom: `calc(${value * 100}% - ${(thumbH * value).toFixed(1)}px)` }}
       >
-        <div className="absolute top-1/2 right-1.5 left-1.5 h-px bg-ink-700" />
+        <div className="absolute top-1/2 right-1 left-1 h-[2px] -translate-y-1/2 bg-ink-900" />
       </div>
     </div>
   );
@@ -474,17 +544,17 @@ export function Sheet({ open, title, onClose, children, footer, testId }: SheetP
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className="sheet-panel relative flex max-h-[88dvh] flex-col rounded-t-2xl bg-ink-850 shadow-2xl ring-1 ring-ink-700"
+        className="sheet-panel relative flex max-h-[88dvh] flex-col rounded-t-md border-t border-line-strong bg-ink-900"
       >
         <div className="flex shrink-0 justify-center pt-2 pb-1" aria-hidden>
-          <span className="h-1 w-10 rounded-full bg-ink-600" />
+          <span className="h-1 w-9 rounded-[1px] bg-ink-600" />
         </div>
-        <div className="flex shrink-0 items-center gap-2 px-4 pb-2">
-          <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-50">{title}</h2>
+        <div className="flex shrink-0 items-center gap-2 border-b border-line px-4 pb-1.5">
+          <h2 className="min-w-0 flex-1 truncate text-[15px] font-semibold text-zinc-50">{title}</h2>
           <IconButton icon={X} label={`Close ${title}`} onClick={onClose} size="lg" />
         </div>
-        <div className="touch-pan min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">{children}</div>
-        {footer && <div className="safe-bottom shrink-0 border-t border-ink-700 px-4 py-3">{footer}</div>}
+        <div className="touch-pan min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-4">{children}</div>
+        {footer && <div className="safe-bottom shrink-0 border-t border-line bg-ink-850 px-4 py-3">{footer}</div>}
         {!footer && <div className="safe-bottom shrink-0" />}
       </div>
     </div>,
@@ -519,14 +589,14 @@ export function Dialog({ open, title, onClose, children, footer, width = 'md', t
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className={cx('popover-panel relative flex max-h-[88dvh] w-full flex-col rounded-2xl bg-ink-850 shadow-2xl ring-1 ring-ink-700', DIALOG_WIDTHS[width])}
+        className={cx('popover-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-md border border-line-strong bg-ink-900 shadow-2xl', DIALOG_WIDTHS[width])}
       >
-        <div className="flex shrink-0 items-center gap-2 border-b border-ink-700 py-3 pr-3 pl-5">
-          <h2 className="min-w-0 flex-1 truncate text-base font-semibold text-zinc-50">{title}</h2>
-          <IconButton icon={X} label={`Close ${title}`} onClick={onClose} />
+        <div className="hi flex h-12 shrink-0 items-center gap-2 border-b border-line bg-ink-850 pr-2 pl-4">
+          <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-50">{title}</h2>
+          <IconButton icon={X} label={`Close ${title}`} onClick={onClose} size="sm" />
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4">{children}</div>
-        {footer && <div className="shrink-0 border-t border-ink-700 px-5 py-3">{footer}</div>}
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">{children}</div>
+        {footer && <div className="shrink-0 border-t border-line bg-ink-850 px-4 py-3">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -594,7 +664,7 @@ export function Popover({ open, anchorRef, onClose, title, children, align = 'st
       role="dialog"
       aria-label={title}
       data-testid={testId}
-      className="popover-panel fixed z-50 overflow-y-auto rounded-xl bg-ink-850 p-1.5 shadow-2xl ring-1 ring-ink-700"
+      className="popover-panel fixed z-50 overflow-y-auto rounded-md border border-line-strong bg-ink-850 p-1 shadow-2xl"
       style={{ left: pos.left, top: pos.top, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
     >
       {children}
@@ -622,10 +692,10 @@ export function MenuList({ items, onDone }: { items: readonly MenuEntry[]; onDon
   return (
     <div role="menu" className="flex flex-col">
       {items.map((item, i) => {
-        if ('separator' in item) return <div key={`s${i}`} className="mx-2 my-1 h-px bg-ink-700" />;
+        if ('separator' in item) return <div key={`s${i}`} className="-mx-1 my-1 h-px bg-line" />;
         if ('heading' in item)
           return (
-            <div key={`h${i}`} className="px-3 pt-2 pb-1 text-xs font-medium text-mist-500">
+            <div key={`h${i}`} className="micro px-2.5 pt-2 pb-1 text-mist-500">
               {item.heading}
             </div>
           );
@@ -642,16 +712,16 @@ export function MenuList({ items, onDone }: { items: readonly MenuEntry[]; onDon
               item.onSelect();
             }}
             className={cx(
-              'flex w-full items-center gap-3 rounded-lg px-3 text-left text-sm transition-colors disabled:opacity-35',
-              isMobile ? 'min-h-12' : 'min-h-9',
-              item.danger ? 'text-danger-400 hover:bg-danger-500/10' : 'text-zinc-100 hover:bg-ink-750',
+              'flex w-full items-center gap-3 rounded-sm px-2.5 text-left transition-colors disabled:opacity-35',
+              isMobile ? 'min-h-12 text-sm' : 'min-h-8 text-[13px]',
+              item.danger ? 'text-danger-400 hover:bg-danger-500/10' : 'text-zinc-100 hover:bg-white/[0.06]',
             )}
           >
             <span className="flex w-5 shrink-0 justify-center text-mist-400">
               {item.checked ? <Check size={16} className="text-brand-400" /> : Icon ? <Icon size={16} /> : null}
             </span>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            {item.hint && !isMobile && <span className="shrink-0 text-xs text-mist-500">{item.hint}</span>}
+            {item.hint && !isMobile && <span className="digits shrink-0 text-[11px] text-mist-500">{item.hint}</span>}
           </button>
         );
       })}

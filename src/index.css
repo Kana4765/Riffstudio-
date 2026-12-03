@@ -1,19 +1,29 @@
 @import 'tailwindcss';
 
 /*
- * RiffForge design tokens.
- * Graphite neutrals (no blue cast), one warm brand accent for primary actions and selection, green for transport,
- * red for destructive/record. Track colours are the only other colours in the UI.
+ * RiffForge design tokens: a hardware-style studio surface.
+ *
+ * - Depth comes from flat charcoal layers and 1px hairlines, not from blur: ink-950 is the canvas, ink-900 the
+ *   panels and bars, ink-850 raised controls, and recessed wells (inputs, LCD, fader slots) sink back to black.
+ * - Every edge is a hairline (`line`, white at 8 %) with an optional 1px top highlight (`.hi`).
+ * - Corners are machined, not bubbly: 2–6 px everywhere (the Tailwind radius scale is re-mapped below, so
+ *   `rounded-lg` and friends can never grow soft again). Only knobs, LEDs and dots are round.
+ * - Amber (#ff8a1f) is reserved for active selections and toggles; green means "playing"; red is destructive.
+ *   Track colours are the only other colours in the UI.
  */
 @theme {
-  --color-ink-950: #0d0e11; /* app background */
+  --color-ink-950: #0d0e11; /* app canvas */
   --color-ink-900: #14161a; /* panels, bars */
-  --color-ink-850: #191b20; /* raised panels, cards */
+  --color-ink-850: #191b20; /* raised controls, cards */
   --color-ink-800: #1f2228; /* controls */
   --color-ink-750: #262930; /* control hover */
   --color-ink-700: #2c3038; /* borders */
   --color-ink-600: #3a3f49; /* strong borders */
   --color-ink-500: #4d535f;
+  --color-well: #08090b; /* recessed wells: LCD, inputs, fader slots */
+  --color-line: rgb(255 255 255 / 0.08); /* hairline borders */
+  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-line-soft: rgb(255 255 255 / 0.05);
   --color-mist-300: #c4c8d0; /* secondary text */
   --color-mist-400: #9196a1; /* muted text */
   --color-mist-500: #6b707c; /* subtle text */
@@ -25,9 +35,52 @@
   --color-go-500: #22c55e;
   --color-danger-400: #fb7185;
   --color-danger-500: #f43f5e;
-  --font-sans: 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Roboto Mono', ui-monospace, monospace;
-  --animate-pop: pop-in 140ms ease-out;
+  /* Both families are bundled (@fontsource-variable), so Windows and Android render the same type offline. */
+  --font-sans: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Roboto Mono', ui-monospace, monospace;
+  --animate-pop: pop-in 120ms ease-out;
+
+  /* Machined corners: the whole radius scale tops out at 6px. */
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-xl: 5px;
+  --radius-2xl: 6px;
+  --radius-3xl: 6px;
+
+  /* Crisp separation for floating panels instead of soft glows. */
+  --shadow-sm: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-md: 0 1px 0 rgb(0 0 0 / 0.6);
+  --shadow-lg: 0 0 0 1px rgb(0 0 0 / 0.55), 0 8px 16px -8px rgb(0 0 0 / 0.7);
+  --shadow-xl: 0 0 0 1px rgb(0 0 0 / 0.55), 0 10px 20px -10px rgb(0 0 0 / 0.75);
+  --shadow-2xl: 0 0 0 1px rgb(0 0 0 / 0.6), 0 12px 24px -12px rgb(0 0 0 / 0.8);
+}
+
+/* 1px top-edge highlight on raised surfaces (composes with Tailwind rings). */
+@utility hi {
+  --tw-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+/* Recessed well: darker than its panel, with an inner top shadow. */
+@utility well {
+  background-color: var(--color-well);
+  --tw-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6);
+  box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
+}
+/* Upper-case micro label (section names, LCD captions, tunings). */
+@utility micro {
+  font-size: 10px;
+  line-height: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+/* Digits that never jitter. */
+@utility digits {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums slashed-zero;
+  font-feature-settings: 'tnum', 'zero';
 }
 
 html,
@@ -89,7 +142,7 @@ button,
   background: #3a3f49;
   border: 3px solid transparent;
   background-clip: padding-box;
-  border-radius: 999px;
+  border-radius: 2px;
 }
 *::-webkit-scrollbar-track {
   background: transparent;
@@ -110,37 +163,41 @@ input[type='range'] {
   cursor: pointer;
   --fill: var(--color-brand-500);
 }
+/* Slot-style track with a small rectangular cap, like a hardware slider. */
 input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
-  border-radius: 999px;
-  background: #3a3f49;
+  border-radius: 1px;
+  background: var(--color-well);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
 }
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 16px;
-  height: 16px;
-  margin-top: -6px;
-  border-radius: 999px;
-  background: #f1f2f4;
+  width: 10px;
+  height: 18px;
+  margin-top: -7px;
+  border-radius: 2px;
+  background: #c9ccd2;
   border: 0;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.5);
+  box-shadow:
+    inset 0 -2px 0 rgb(0 0 0 / 0.25),
+    0 0 0 1px rgb(0 0 0 / 0.6);
 }
 input[type='range']::-moz-range-track {
   height: 4px;
-  border-radius: 999px;
-  background: #3a3f49;
+  border-radius: 1px;
+  background: var(--color-well);
 }
 input[type='range']::-moz-range-progress {
   height: 4px;
-  border-radius: 999px;
+  border-radius: 1px;
   background: var(--fill);
 }
 input[type='range']::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
+  width: 10px;
+  height: 18px;
   border: 0;
-  border-radius: 999px;
-  background: #f1f2f4;
+  border-radius: 2px;
+  background: #c9ccd2;
 }
 input[type='range']:disabled {
   opacity: 0.4;

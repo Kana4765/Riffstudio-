@@ -260,11 +260,21 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     await page.getByRole('button', { name: 'Fret 11', exact: true }).tap();
     check(await hasTabText(page, '11'), 'tapping fret 11 writes an 11 in the tab');
     await page.getByRole('button', { name: 'Insert beat' }).tap();
+    check((await page.getByRole('button', { name: 'Fret 13', exact: true }).count()) === 0, 'the fret pad starts at 0–12');
+    await page.getByTestId('fret-octave').tap();
+    check(await page.getByRole('button', { name: 'Fret 24', exact: true }).isVisible(), 'the +12 key shows frets 12–24 without scrolling');
     await page.getByRole('button', { name: 'Fret 13', exact: true }).tap();
     check(await hasTabText(page, '13'), 'insert + fret 13 writes the next note');
-    await page.getByRole('radio', { name: 'Technique' }).tap();
+    // Rhythm and technique keys are on screen together: no mode switch.
+    check(await page.getByRole('button', { name: '1/16', exact: true }).isVisible(), 'the rhythm keys are visible');
     await page.getByRole('button', { name: 'PM' }).tap();
-    check(await hasTabText(page, 'P.M.'), 'the PM chip adds a palm mute');
+    check(await hasTabText(page, 'P.M.'), 'the PM key adds a palm mute');
+    const keypad = await page.getByTestId('note-keypad').boundingBox();
+    const keys = await page.getByTestId('note-keypad').locator('button').evaluateAll((els) =>
+      els.map((el) => el.getBoundingClientRect()).filter((r) => r.width > 0).map((r) => Math.min(r.width, r.height)),
+    );
+    check(keys.length > 0 && Math.min(...keys) >= 39.5, `every keypad key is at least 40 px (smallest ${Math.min(...keys).toFixed(1)} px)`);
+    check(keypad && keypad.width <= 412, 'the keypad fits the phone width');
   });
 
   await step('more menu and sheets', async () => {

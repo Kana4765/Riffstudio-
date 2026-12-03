@@ -88,11 +88,11 @@ export function AddTrackModal({ open, existingCount, onCancel, onCreate }: AddTr
                 aria-checked={selected}
                 onClick={() => setInstrumentType(o.type)}
                 className={cx(
-                  'relative flex flex-col items-start gap-2 rounded-xl p-3 text-left transition-colors',
-                  selected ? 'bg-ink-800 ring-2 ring-brand-500' : 'bg-ink-900 ring-1 ring-ink-700 hover:bg-ink-800',
+                  'relative flex flex-col items-start gap-2 rounded-md border p-3 text-left transition-colors',
+                  selected ? 'border-brand-500/70 bg-ink-850' : 'border-line bg-ink-950 hover:bg-ink-850',
                 )}
               >
-                <span className="flex h-9 w-9 items-center justify-center rounded-lg" style={{ backgroundColor: `${o.defaultColor}26`, color: o.defaultColor }}>
+                <span className="flex h-8 w-8 items-center justify-center rounded-[3px] border border-line" style={{ backgroundColor: `${o.defaultColor}1f`, color: o.defaultColor }}>
                   <InstrumentIcon type={o.type} size={18} />
                 </span>
                 <span>
@@ -131,7 +131,7 @@ export function AddTrackModal({ open, existingCount, onCancel, onCreate }: AddTr
                   aria-label={`Colour ${c}`}
                   aria-pressed={c === color}
                   onClick={() => setColor(c)}
-                  className={cx('h-7 w-7 rounded-full ring-offset-2 ring-offset-ink-850', c === color ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
+                  className={cx('h-7 w-7 rounded-[3px] ring-offset-2 ring-offset-ink-900', c === color ? 'ring-2 ring-zinc-50' : 'hover:ring-2 hover:ring-ink-500')}
                   style={{ backgroundColor: c }}
                 />
               ))}

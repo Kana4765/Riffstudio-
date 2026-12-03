@@ -33,6 +33,7 @@ import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
 import { Lcd, Transport } from './components/studio/Transport';
+import { trackSubtitle } from './components/studio/trackInfo';
 import { IconButton, MenuButton, cx, type MenuEntry } from './components/ui';
 import { tuningPresetsFor } from './constants/presets';
 import { createDemoSong } from './data/demoSong';
@@ -929,9 +930,9 @@ export default function App() {
       key={toast.id}
       role="status"
       className={cx(
-        'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-xl py-2.5 pr-2 pl-4 text-sm shadow-2xl ring-1',
+        'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-md py-2 pr-1.5 pl-3.5 text-[13px] shadow-2xl ring-1',
         view === 'studio' && isMobile ? (short ? 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
-        toast.kind === 'error' ? 'bg-[#3b1219] text-rose-100 ring-danger-500/50' : 'bg-ink-800 text-zinc-100 ring-ink-600',
+        toast.kind === 'error' ? 'bg-[#2a0f15] text-rose-100 ring-danger-500/50' : 'bg-ink-850 text-zinc-100 ring-line-strong',
       )}
       style={{ transform: 'translateX(-50%)' }}
     >
@@ -1118,7 +1119,6 @@ export default function App() {
       {keypadOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
-          wide={!isMobile || short}
           rhythm={rhythm}
           note={cursorNote}
           currentFret={cursorNote?.fret ?? null}
@@ -1243,13 +1243,13 @@ export default function App() {
       onClick={() => setRenameProjectOpen(true)}
       title="Rename project"
       data-testid="project-title"
-      className="group flex min-w-0 flex-col items-start rounded-lg px-2 py-1 text-left hover:bg-ink-800"
+      className="group flex min-w-0 flex-col items-start rounded-md px-2 py-1 text-left hover:bg-white/[0.05]"
     >
-      <span className="flex max-w-full items-center gap-1.5 truncate text-sm font-semibold text-zinc-50">
+      <span className="flex max-w-full items-center gap-1.5 truncate text-[13px] font-semibold text-zinc-50">
         <span className="truncate">{song.title || 'Untitled'}</span>
         <Pencil size={12} className="shrink-0 text-mist-500 opacity-0 transition-opacity group-hover:opacity-100" />
       </span>
-      <span className="text-[11px] text-mist-500">Saved on this device</span>
+      <span className="micro text-mist-500">Saved on this device</span>
     </button>
   );
 
@@ -1263,7 +1263,7 @@ export default function App() {
     ];
     return (
       <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
-        <header className={cx('flex shrink-0 items-center gap-0.5 border-b border-ink-700 bg-ink-900 px-1', short ? 'h-12' : 'h-14')}>
+        <header className={cx('hi flex shrink-0 items-center gap-0.5 border-b border-line bg-ink-900 px-1', short ? 'h-12' : 'h-14')}>
           <IconButton icon={ChevronLeft} label="Projects" onClick={goHome} size="lg" testId="nav-projects" />
           <div className="min-w-0 flex-1">{titleButton}</div>
           {short && (
@@ -1299,12 +1299,12 @@ export default function App() {
         </main>
 
         {!short && (
-          <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-t border-ink-700 bg-ink-900 px-2">
-            {transportEl('lg', !roomyPhone)}
+          <div className="hi flex h-14 shrink-0 items-center justify-between gap-2 border-t border-line bg-ink-900 px-2">
+            {transportEl('lg', !roomyPhone || speed < 1)}
             {lcdEl(true)}
           </div>
         )}
-        <nav aria-label="Studio" className="safe-bottom flex shrink-0 border-t border-ink-700 bg-ink-900">
+        <nav aria-label="Studio" className="safe-bottom flex shrink-0 border-t border-line bg-ink-950">
           {NAV.map(({ id, label, icon: Icon }) => {
             const selected = mobileTab === id;
             return (
@@ -1315,12 +1315,13 @@ export default function App() {
                 aria-current={selected ? 'page' : undefined}
                 data-testid={`tab-${id}`}
                 className={cx(
-                  'flex flex-1 items-center justify-center font-medium',
-                  short ? 'h-11 flex-row gap-2 text-xs' : 'h-14 flex-col gap-1 text-[11px]',
-                  selected ? 'text-brand-400' : 'text-mist-400',
+                  'relative flex flex-1 items-center justify-center font-semibold tracking-wide uppercase',
+                  short ? 'h-11 flex-row gap-2 text-[11px]' : 'h-14 flex-col gap-1 text-[10px]',
+                  selected ? 'bg-ink-900 text-brand-400' : 'text-mist-500 active:bg-ink-900',
                 )}
               >
-                <Icon size={short ? 18 : 20} strokeWidth={selected ? 2.4 : 2} />
+                {selected && <span className="absolute inset-x-0 top-0 h-0.5 bg-brand-500" aria-hidden />}
+                <Icon size={short ? 17 : 19} strokeWidth={2} />
                 {label}
               </button>
             );
@@ -1344,15 +1345,15 @@ export default function App() {
 
   return (
     <div className="app-shell flex flex-col overflow-hidden bg-ink-950 text-zinc-100">
-      <header className="relative flex h-16 shrink-0 items-center gap-2 border-b border-ink-700 bg-ink-900 px-2">
+      <header className="hi relative flex h-14 shrink-0 items-center gap-2 border-b border-line bg-ink-900 px-2">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           <IconButton icon={LayoutGrid} label="Projects" onClick={goHome} testId="nav-projects" showLabel />
-          <div className="mx-1 h-6 w-px bg-ink-700" />
+          <div className="mx-1 h-5 w-px bg-line" />
           <div className="min-w-0 max-w-64">{titleButton}</div>
           <IconButton icon={Undo2} label="Undo" shortcut="Ctrl+Z" onClick={history.undo} disabled={!history.canUndo} />
           <IconButton icon={Redo2} label="Redo" shortcut="Ctrl+Y" onClick={history.redo} disabled={!history.canRedo} />
         </div>
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="flex shrink-0 items-center gap-2">
           {transportEl('md')}
           {lcdEl(false)}
         </div>
@@ -1372,7 +1373,7 @@ export default function App() {
           aria-orientation="horizontal"
           aria-label="Resize tracks area"
           title="Drag to resize"
-          className="group relative z-10 h-1.5 shrink-0 cursor-row-resize touch-none bg-ink-800 hover:bg-brand-500/60"
+          className="group relative z-10 h-[5px] shrink-0 cursor-row-resize touch-none border-y border-line bg-ink-900 hover:bg-brand-500/50"
           onPointerDown={(e) => {
             e.currentTarget.setPointerCapture(e.pointerId);
             const startY = e.clientY;
@@ -1396,7 +1397,7 @@ export default function App() {
         />
         )}
         <section className="flex min-h-0 flex-1 flex-col" aria-label="Lower zone">
-          <div className="flex h-10 shrink-0 items-center gap-3 border-b border-ink-700 bg-ink-900 px-3">
+          <div className="hi flex h-9 shrink-0 items-center gap-3 border-b border-line bg-ink-900 px-2">
             <IconButton
               icon={arrangeCollapsed ? ChevronsDown : ChevronsUp}
               label={arrangeCollapsed ? 'Show tracks' : 'Hide tracks (bigger editor)'}
@@ -1405,8 +1406,9 @@ export default function App() {
               testId="toggle-tracks"
             />
             <div className="flex min-w-0 items-center gap-2">
-              <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: activeTrack.color }} />
-              <span className="truncate text-sm font-semibold text-zinc-50">{activeTrack.name}</span>
+              <span className="h-3.5 w-[3px] shrink-0" style={{ backgroundColor: activeTrack.color }} />
+              <span className="truncate text-[13px] font-semibold text-zinc-50">{activeTrack.name}</span>
+              <span className="micro hidden truncate text-mist-500 lg:inline">{trackSubtitle(activeTrack)}</span>
             </div>
             <div role="tablist" aria-label="Lower zone" className="flex h-full items-stretch">
               {LOWER.map((t) => (
@@ -1418,12 +1420,12 @@ export default function App() {
                   data-testid={`lower-${t.id}`}
                   onClick={() => setLowerTab(t.id)}
                   className={cx(
-                    'relative px-3 text-[13px] font-medium',
-                    lowerTab === t.id ? 'text-zinc-50' : 'text-mist-400 hover:text-zinc-100',
+                    'relative px-3 text-[11px] font-semibold tracking-wider uppercase transition-colors',
+                    lowerTab === t.id ? 'text-brand-400' : 'text-mist-400 hover:text-zinc-100',
                   )}
                 >
                   {t.label}
-                  {lowerTab === t.id && <span className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-brand-500" />}
+                  {lowerTab === t.id && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-brand-500" />}
                 </button>
               ))}
             </div>

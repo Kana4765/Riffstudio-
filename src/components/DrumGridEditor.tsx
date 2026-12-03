@@ -168,22 +168,23 @@ export function DrumGridEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-ink-950">
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-ink-700 bg-ink-900 px-2 py-1.5" data-testid="drum-toolbar">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-line bg-ink-900 px-2 py-1.5" data-testid="drum-toolbar">
         <button
           type="button"
           onClick={onOpenKits}
           title="Choose the drum kit"
           className={cx(
-            'flex shrink-0 items-center gap-2 rounded-lg bg-ink-800 pr-2 pl-3 text-[13px] font-medium text-zinc-100 ring-1 ring-inset ring-ink-700 hover:bg-ink-750',
+            'hi flex shrink-0 items-center gap-2 rounded-md bg-ink-850 pr-2 pl-2.5 text-[13px] font-medium text-zinc-100 ring-1 ring-inset ring-line hover:bg-ink-800',
             touch ? 'h-11' : 'h-8',
           )}
         >
-          <span className="text-mist-400">Kit</span>
+          <span className="micro text-mist-500">Kit</span>
           {kitLabel}
           <ChevronDown size={14} className="text-mist-400" />
         </button>
+        <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
         <div className="flex items-center gap-2">
-          <span className="text-xs text-mist-400">Grid</span>
+          <span className="micro text-mist-500">Grid</span>
           <Segmented
             ariaLabel="Grid resolution"
             size={touch ? 'lg' : 'sm'}
@@ -192,10 +193,11 @@ export function DrumGridEditor({
             options={(Object.keys(GRID_TICKS) as GridResolution[]).map((r) => ({ value: r, label: r }))}
           />
         </div>
-        <label className="flex items-center gap-2 text-xs text-mist-400" title="Velocity of new hits">
-          New hit velocity
+        <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
+        <label className="flex items-center gap-2" title="Velocity of new hits">
+          <span className="micro text-mist-500">Vel</span>
           <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" aria-label="New hit velocity" />
-          <span className="w-7 font-mono text-xs text-zinc-200 tabular-nums">{velocity}</span>
+          <span className="digits w-9 rounded-[3px] border border-white/10 bg-black/60 py-0.5 text-center text-[11px] text-zinc-200">{velocity}</span>
         </label>
         <div className="ml-auto flex items-center">{barMenu}</div>
       </div>
@@ -203,8 +205,8 @@ export function DrumGridEditor({
       <div ref={scrollRef} className="touch-pan min-h-0 flex-1 overflow-auto overscroll-contain">
         <div className="relative" style={{ width: LABEL_W + totalWidth + 12 }}>
           {/* Bar header */}
-          <div className="sticky top-0 z-20 flex border-b border-ink-700 bg-ink-900">
-            <div className="sticky left-0 z-30 shrink-0 border-r border-ink-700 bg-ink-900" style={{ width: LABEL_W }} />
+          <div className="sticky top-0 z-20 flex border-b border-line bg-ink-900">
+            <div className="sticky left-0 z-30 shrink-0 border-r border-line bg-ink-900" style={{ width: LABEL_W }} />
             {bars.map(({ bar, cells }) => (
               <button
                 key={bar.index}
@@ -212,8 +214,8 @@ export function DrumGridEditor({
                 data-bar-header={bar.index}
                 onClick={() => onSelectBar(bar.index)}
                 className={cx(
-                  'mr-1.5 flex shrink-0 items-center gap-2 border-l-2 px-1.5 text-left font-mono text-[11px]',
-                  bar.index === selectedBar ? 'border-brand-500 bg-brand-500/10 text-zinc-50' : 'border-ink-600 text-mist-400 hover:bg-ink-800',
+                  'digits mr-1.5 flex shrink-0 items-center gap-2 border-l-2 px-1.5 text-left text-[11px]',
+                  bar.index === selectedBar ? 'border-brand-500 bg-brand-500/10 text-zinc-50' : 'border-ink-600 text-mist-500 hover:bg-white/[0.04]',
                 )}
                 style={{ width: cells * CELL_W, height: touch ? 36 : 28 }}
               >
@@ -230,8 +232,8 @@ export function DrumGridEditor({
             <div key={voice.note} className="flex" style={{ height: ROW_H }}>
               <div
                 className={cx(
-                  'sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-b border-ink-700 px-1.5',
-                  voice.note === lane ? 'bg-ink-800' : 'bg-ink-900',
+                  'sticky left-0 z-10 flex shrink-0 items-center gap-1.5 border-r border-b border-line px-1.5',
+                  voice.note === lane ? 'bg-ink-800 shadow-[inset_-2px_0_0_var(--color-brand-500)]' : 'bg-ink-900',
                 )}
                 style={{ width: LABEL_W }}
               >
@@ -244,7 +246,7 @@ export function DrumGridEditor({
                     onAudition(voice.note, velocity);
                   }}
                   className={cx(
-                    'flex shrink-0 items-center justify-center rounded-md text-mist-400 hover:bg-ink-700 hover:text-zinc-50 active:bg-brand-500 active:text-ink-950',
+                    'flex shrink-0 items-center justify-center rounded-[3px] text-mist-500 hover:bg-white/[0.06] hover:text-zinc-50 active:bg-brand-500 active:text-ink-950',
                     touch ? 'h-10 w-8' : 'h-6 w-6',
                   )}
                 >
@@ -277,8 +279,8 @@ export function DrumGridEditor({
                           paint.current = null;
                         }}
                         className={cx(
-                          'drum-cell flex shrink-0 cursor-pointer items-center justify-center border-b border-ink-800',
-                          beatStart ? 'border-l border-l-ink-600' : 'border-l border-l-ink-800',
+                          'drum-cell flex shrink-0 cursor-pointer items-center justify-center border-b border-line-soft',
+                          beatStart ? 'border-l border-l-ink-600' : 'border-l border-l-line-soft',
                           playing ? 'bg-go-500/20' : bar.index === selectedBar ? 'bg-ink-900' : 'bg-ink-950',
                         )}
                         style={{ width: CELL_W, height: ROW_H }}
@@ -286,13 +288,14 @@ export function DrumGridEditor({
                         {hit && (
                           <span
                             className={cx(
-                              'pointer-events-none block rounded-[5px]',
-                              onGrid ? (touch ? 'h-[34px] w-[34px] rounded-lg' : 'h-[22px] w-[20px]') : touch ? 'h-[20px] w-[20px] rotate-45' : 'h-[14px] w-[14px] rotate-45',
+                              'pointer-events-none block rounded-[2px]',
+                              onGrid ? (touch ? 'h-[34px] w-[34px]' : 'h-[22px] w-[20px]') : touch ? 'h-[20px] w-[20px] rotate-45' : 'h-[14px] w-[14px] rotate-45',
                             )}
                             style={{
                               backgroundColor: track.color,
                               opacity: 0.25 + (hit.velocity / 127) * 0.75,
-                              boxShadow: hit.velocity > 110 ? `0 0 6px ${track.color}` : undefined,
+                              // Accents get a hairline white edge instead of a glow.
+                              boxShadow: hit.velocity > 110 ? 'inset 0 0 0 1px rgba(255,255,255,0.6)' : undefined,
                             }}
                             title={`${voice.name} · vel ${hit.velocity}${hits && hits.length > 1 ? ` · ${hits.length} hits` : ''}`}
                           />
@@ -306,12 +309,12 @@ export function DrumGridEditor({
           ))}
 
           {/* Velocity editor for the selected lane */}
-          <div className="flex border-t border-ink-600" style={{ height: VEL_H + 8 }}>
+          <div className="flex border-t border-line-strong" style={{ height: VEL_H + 8 }}>
             <div
-              className="sticky left-0 z-10 flex shrink-0 flex-col justify-center border-r border-ink-700 bg-ink-900 px-2 text-[11px] text-mist-400"
+              className="sticky left-0 z-10 flex shrink-0 flex-col justify-center gap-0.5 border-r border-line bg-ink-900 px-2"
               style={{ width: LABEL_W }}
             >
-              Velocity
+              <span className="micro text-mist-500">Velocity</span>
               <span className="truncate text-xs font-semibold text-zinc-100">{laneInfo.name}</span>
             </div>
             <div
@@ -340,12 +343,12 @@ export function DrumGridEditor({
                         key={cell}
                         data-vel-bar={bar.index}
                         data-vel-cell={cell}
-                        className="flex shrink-0 items-end justify-center border-l border-ink-800"
+                        className="flex shrink-0 items-end justify-center border-l border-line-soft"
                         style={{ width: CELL_W, height: VEL_H }}
                       >
                         {hit && (
                           <div
-                            className="pointer-events-none w-[14px] rounded-t-sm"
+                            className="pointer-events-none w-[14px]"
                             style={{ height: `${(hit.velocity / 127) * 100}%`, backgroundColor: track.color }}
                           />
                         )}

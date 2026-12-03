@@ -2,7 +2,7 @@ import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Track } from '../../types/song';
 import { Fader, Knob, cx } from '../ui';
-import { InstrumentIcon, trackSubtitle } from './trackInfo';
+import { InstrumentIcon, trackSubtitle, trackTag } from './trackInfo';
 
 interface MixerProps {
   tracks: Track[];
@@ -41,10 +41,26 @@ function useHeight<T extends HTMLElement>(): [RefObject<T>, number] {
 
 export function Mixer({ tracks, activeTrackId, onSelect, onChange, onAddTrack, compact }: MixerProps) {
   const [faderBox, faderH] = useHeight<HTMLDivElement>();
-  const stripW = compact ? 84 : 96;
+  const stripW = compact ? 84 : 92;
+  const msButton = (label: 'M' | 'S', on: boolean, onClass: string, aria: string, toggle: () => void) => (
+    <button
+      type="button"
+      aria-pressed={on}
+      aria-label={aria}
+      title={label === 'M' ? 'Mute' : 'Solo'}
+      onClick={toggle}
+      className={cx(
+        'rounded-[3px] text-[11px] font-bold transition-colors',
+        compact ? 'h-9 w-9' : 'h-7 w-8',
+        on ? onClass : 'hi bg-ink-850 text-mist-400 ring-1 ring-inset ring-line hover:text-zinc-50',
+      )}
+    >
+      {label}
+    </button>
+  );
   return (
     <div className="touch-pan flex min-h-0 flex-1 overflow-x-auto overflow-y-hidden bg-ink-950 p-2" data-testid="mixer">
-      <div className="flex min-h-0 flex-1 gap-1.5">
+      <div className="flex min-h-0 flex-1 gap-1">
         {tracks.map((t, i) => {
           const active = t.id === activeTrackId;
           const pan = Math.round(t.pan * 100);
@@ -53,69 +69,62 @@ export function Mixer({ tracks, activeTrackId, onSelect, onChange, onAddTrack, c
               key={t.id}
               aria-label={`${t.name} channel`}
               className={cx(
-                'relative flex shrink-0 flex-col items-center gap-2 overflow-hidden rounded-xl pt-0 pb-2',
-                active ? 'bg-ink-800 ring-2 ring-brand-500' : 'bg-ink-900 ring-1 ring-ink-700',
+                'relative flex shrink-0 flex-col items-center overflow-hidden rounded-md border',
+                active ? 'border-brand-500/70 bg-ink-850' : 'border-line bg-ink-900',
               )}
               style={{ width: stripW }}
             >
-              <span className="h-1 w-full shrink-0" style={{ backgroundColor: t.color }} />
-              <button type="button" onClick={() => onSelect(t.id)} className="flex w-full flex-col items-center gap-1 px-1.5" title={trackSubtitle(t)}>
-                <span className="flex h-7 w-7 items-center justify-center rounded-lg" style={{ backgroundColor: `${t.color}26`, color: t.color }}>
-                  <InstrumentIcon type={t.instrumentType} size={15} />
+              {/* Channel colour bar and name plate. */}
+              <span className="h-[3px] w-full shrink-0" style={{ backgroundColor: t.color }} />
+              <button
+                type="button"
+                onClick={() => onSelect(t.id)}
+                className="flex w-full flex-col items-center gap-0.5 border-b border-line px-1.5 pt-1.5 pb-1.5"
+                title={trackSubtitle(t)}
+              >
+                <span className="flex items-center gap-1" style={{ color: t.color }}>
+                  <InstrumentIcon type={t.instrumentType} size={12} />
+                  <span className="digits text-[10px] text-mist-500">{String(i + 1).padStart(2, '0')}</span>
                 </span>
-                <span className="line-clamp-2 h-8 w-full text-center text-xs leading-4 font-semibold break-words text-zinc-100">{t.name}</span>
+                <span className={cx('line-clamp-2 h-8 w-full text-center text-xs leading-4 font-semibold break-words', active ? 'text-zinc-50' : 'text-zinc-200')}>{t.name}</span>
+                <span className="micro w-full truncate text-center text-mist-500">{trackTag(t)}</span>
               </button>
-              <Knob
-                label="Pan"
-                hideLabel
-                size={40}
-                min={-100}
-                max={100}
-                bipolar
-                value={pan}
-                color={t.color}
-                format={panLabel}
-                onChange={(v) => onChange(t.id, { pan: v / 100 }, `pan-${t.id}`)}
-              />
-              <div className="flex gap-1">
-                <button
-                  type="button"
-                  aria-pressed={t.muted}
-                  aria-label={`Mute ${t.name}`}
-                  title="Mute"
-                  onClick={() => onChange(t.id, { muted: !t.muted })}
-                  className={cx(
-                    'h-8 w-8 rounded-md text-xs font-bold',
-                    t.muted ? 'bg-amber-400 text-ink-950' : 'bg-ink-750 text-mist-300 ring-1 ring-inset ring-ink-600 hover:text-zinc-50',
-                  )}
-                >
-                  M
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={t.solo}
-                  aria-label={`Solo ${t.name}`}
-                  title="Solo"
-                  onClick={() => onChange(t.id, { solo: !t.solo })}
-                  className={cx(
-                    'h-8 w-8 rounded-md text-xs font-bold',
-                    t.solo ? 'bg-go-500 text-ink-950' : 'bg-ink-750 text-mist-300 ring-1 ring-inset ring-ink-600 hover:text-zinc-50',
-                  )}
-                >
-                  S
-                </button>
-              </div>
-              <div ref={i === 0 ? faderBox : undefined} className="flex min-h-0 w-full flex-1 justify-center">
-                <Fader
-                  label={`${t.name} volume`}
-                  value={t.volume}
+              <div className="flex flex-col items-center pt-2">
+                <span className="micro mb-0.5 text-mist-500">Pan</span>
+                <Knob
+                  label="Pan"
+                  hideLabel
+                  size={38}
+                  min={-100}
+                  max={100}
+                  bipolar
+                  value={pan}
                   color={t.color}
-                  height={Math.max(80, faderH)}
-                  defaultValue={0.8}
-                  onChange={(v) => onChange(t.id, { volume: v }, `vol-${t.id}`)}
+                  format={panLabel}
+                  onChange={(v) => onChange(t.id, { pan: v / 100 }, `pan-${t.id}`)}
                 />
               </div>
-              <span className="font-mono text-[11px] text-zinc-300 tabular-nums" title={`Volume ${Math.round(t.volume * 100)}%`}>
+              <div className="flex gap-1 py-2">
+                {msButton('M', t.muted, 'bg-brand-500 text-ink-950', `Mute ${t.name}`, () => onChange(t.id, { muted: !t.muted }))}
+                {msButton('S', t.solo, 'bg-go-500 text-ink-950', `Solo ${t.name}`, () => onChange(t.id, { solo: !t.solo }))}
+              </div>
+              {/* Recessed fader slot. */}
+              <div className="flex min-h-0 w-full flex-1 px-2">
+                <div ref={i === 0 ? faderBox : undefined} className="well flex min-h-0 w-full flex-1 justify-center rounded-[3px] py-2 ring-1 ring-inset ring-line">
+                  <Fader
+                    label={`${t.name} volume`}
+                    value={t.volume}
+                    color={t.color}
+                    height={Math.max(72, faderH - 16)}
+                    defaultValue={0.8}
+                    onChange={(v) => onChange(t.id, { volume: v }, `vol-${t.id}`)}
+                  />
+                </div>
+              </div>
+              <span
+                className="digits my-2 min-w-14 rounded-[3px] border border-white/10 bg-black/60 px-1.5 py-0.5 text-center text-[11px] text-zinc-200"
+                title={`Volume ${Math.round(t.volume * 100)}%`}
+              >
                 {volumeDb(t.volume)} dB
               </span>
             </section>
@@ -124,10 +133,10 @@ export function Mixer({ tracks, activeTrackId, onSelect, onChange, onAddTrack, c
         <button
           type="button"
           onClick={onAddTrack}
-          className="flex shrink-0 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-ink-600 text-sm text-mist-400 hover:bg-ink-900 hover:text-zinc-100"
+          className="flex shrink-0 flex-col items-center justify-center gap-2 rounded-md border border-dashed border-line-strong text-[13px] text-mist-400 hover:border-mist-500 hover:bg-white/[0.03] hover:text-zinc-100"
           style={{ width: stripW }}
         >
-          <Plus size={20} />
+          <Plus size={18} />
           Add track
         </button>
       </div>

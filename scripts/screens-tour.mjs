@@ -54,6 +54,24 @@ export default ({ waitTab }) => {
       ['editor-no-keypad', async (page) => id(page, 'toggle-keypad')],
       ['mixer', async (page) => id(page, 'tab-mixer')],
     ],
+    /** A small (360 × 740) phone: the keypad must still fit with ≥ 40 px keys. */
+    small: [
+      ['home', async () => {}],
+      ['tracks', openBand],
+      ['editor', async (page) => {
+        await id(page, 'tab-edit');
+        await waitTab(page);
+      }],
+      ['mixer', async (page) => id(page, 'tab-mixer')],
+    ],
+    /** A narrow landscape phone (740 × 360): the keypad wraps to three rows. */
+    'landscape-small': [
+      ['editor', async (page) => {
+        await openBand(page);
+        await id(page, 'tab-edit');
+        await waitTab(page);
+      }],
+    ],
     desktop: [
       ['home', async () => {}],
       ['studio', async (page) => {
@@ -94,7 +112,9 @@ export default ({ waitTab }) => {
         await esc(page);
         await id(page, 'toggle-tracks');
       }],
+      ['editor-keypad', async (page) => id(page, 'toggle-keypad')],
       ['home-with-recent', async (page) => {
+        await id(page, 'toggle-keypad');
         await id(page, 'toggle-tracks');
         await id(page, 'nav-projects');
       }],

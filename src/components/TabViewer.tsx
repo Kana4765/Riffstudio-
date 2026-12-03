@@ -262,7 +262,7 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
           onFollow={scrollIntoView}
         />
         {loading && (
-          <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 rounded-full bg-ink-800/90 px-2.5 py-1 text-[11px] text-mist-300 ring-1 ring-ink-700">
+          <div className="absolute top-2 right-2 z-20 flex items-center gap-1.5 rounded-[3px] bg-ink-850/95 px-2 py-1 text-[11px] text-mist-300 ring-1 ring-line">
             <Loader2 size={12} className="animate-spin" /> Rendering
           </div>
         )}
