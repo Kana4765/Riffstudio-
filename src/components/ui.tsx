@@ -13,14 +13,25 @@ import {
 import { createPortal } from 'react-dom';
 import { useIsMobile } from '../hooks/useMediaQuery';
 
+/*
+ * RiffForge UI primitives: the ONLY place visual styling for controls lives (see DESIGN.md).
+ *
+ * Every visual choice is a closed union (`ButtonVariant`, `ControlSize`, `Tone`, `DialogWidth`, `PopoverAlign`):
+ * there is no free-form colour, radius or shadow prop. `className` on a primitive is for LAYOUT only (margins,
+ * width, flex/grid placement); scripts/design-lint.mjs rejects banned styling anywhere in src/. New dialogs, sheets,
+ * popovers, menus and toolbar groups must be built from these components rather than hand-rolled.
+ */
+
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
 }
 
 // ------------------------------------------------------------------------------------------------ buttons
 
-type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'go';
-type ButtonSize = 'sm' | 'md' | 'lg';
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'go';
+/** sm = 32px (dense desktop toolbars), md = 36px, lg = 44px (touch). */
+export type ControlSize = 'sm' | 'md' | 'lg';
+type ButtonSize = ControlSize;
 
 const BUTTON_BASE =
   'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40';
@@ -60,7 +71,7 @@ export function Button({ variant = 'secondary', size = 'md', icon: Icon, iconRig
   );
 }
 
-type Tone = 'brand' | 'go' | 'danger' | 'neutral';
+export type Tone = 'brand' | 'go' | 'danger' | 'neutral';
 
 const TONE_ACTIVE: Record<Tone, string> = {
   brand: 'bg-brand-500/15 text-brand-400 ring-1 ring-inset ring-brand-500/40',
@@ -371,7 +382,7 @@ export function Knob({
         aria-valuetext={format(value)}
         aria-disabled={disabled || undefined}
         title={`${label}: ${format(value)} (double-click to reset)`}
-        className="cursor-ns-resize touch-none rounded-full"
+        className="cursor-ns-resize touch-none"
         style={{ width: size, height: size }}
         onPointerDown={(e) => {
           if (disabled) return;
@@ -417,7 +428,7 @@ export function Knob({
         </svg>
       </div>
       {!hideLabel && <span className="micro text-mist-500">{label}</span>}
-      <span className="digits text-[11px] text-zinc-300">{format(value)}</span>
+      <span className="digits text-[11px] text-zinc-200">{format(value)}</span>
     </div>
   );
 }
@@ -497,7 +508,7 @@ export function Fader({ value, onChange, color, label, height = 180, defaultValu
       <div className="absolute top-0 bottom-0 w-[5px] rounded-[1px] bg-well ring-1 ring-line" />
       <div className="absolute bottom-0 w-[5px] rounded-[1px]" style={{ height: `${value * 100}%`, backgroundColor: color, opacity: 0.8 }} />
       <div
-        className="pointer-events-none absolute left-1/2 w-7 -translate-x-1/2 rounded-[2px] bg-[#c4c7cd] shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_0_rgba(0,0,0,0.22),0_0_0_1px_rgba(0,0,0,0.65)]"
+        className="pointer-events-none absolute left-1/2 w-7 -translate-x-1/2 rounded-[2px] bg-cap shadow-[inset_0_1px_0_rgba(255,255,255,0.55),inset_0_-3px_0_rgba(0,0,0,0.22),0_0_0_1px_rgba(0,0,0,0.65)]"
         style={{ height: thumbH, bottom: `calc(${value * 100}% - ${(thumbH * value).toFixed(1)}px)` }}
       >
         <div className="absolute top-1/2 right-1 left-1 h-[2px] -translate-y-1/2 bg-ink-900" />
@@ -564,10 +575,11 @@ export function Sheet({ open, title, onClose, children, footer, testId }: SheetP
 
 interface DialogProps extends SheetProps {
   /** Desktop width. */
-  width?: 'sm' | 'md' | 'lg' | 'xl';
+  width?: DialogWidth;
 }
 
-const DIALOG_WIDTHS = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-5xl' };
+export type DialogWidth = 'sm' | 'md' | 'lg' | 'xl';
+const DIALOG_WIDTHS: Record<DialogWidth, string> = { sm: 'max-w-sm', md: 'max-w-lg', lg: 'max-w-2xl', xl: 'max-w-5xl' };
 
 /** Centred modal on desktop, bottom sheet on phones. */
 export function Dialog({ open, title, onClose, children, footer, width = 'md', testId }: DialogProps) {
@@ -589,7 +601,7 @@ export function Dialog({ open, title, onClose, children, footer, width = 'md', t
         aria-modal="true"
         aria-label={title}
         data-testid={testId}
-        className={cx('popover-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-md border border-line-strong bg-ink-900 shadow-2xl', DIALOG_WIDTHS[width])}
+        className={cx('popover-panel relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-md border border-line-strong bg-ink-900 shadow-float', DIALOG_WIDTHS[width])}
       >
         <div className="hi flex h-12 shrink-0 items-center gap-2 border-b border-line bg-ink-850 pr-2 pl-4">
           <h2 className="min-w-0 flex-1 truncate text-sm font-semibold text-zinc-50">{title}</h2>
@@ -603,13 +615,15 @@ export function Dialog({ open, title, onClose, children, footer, width = 'md', t
   );
 }
 
+export type PopoverAlign = 'start' | 'center' | 'end';
+
 interface PopoverProps {
   open: boolean;
   anchorRef: RefObject<HTMLElement | null>;
   onClose: () => void;
   title: string;
   children: ReactNode;
-  align?: 'start' | 'center' | 'end';
+  align?: PopoverAlign;
   width?: number;
   testId?: string;
 }
@@ -664,7 +678,7 @@ export function Popover({ open, anchorRef, onClose, title, children, align = 'st
       role="dialog"
       aria-label={title}
       data-testid={testId}
-      className="popover-panel fixed z-50 overflow-y-auto rounded-md border border-line-strong bg-ink-850 p-1 shadow-2xl"
+      className="popover-panel fixed z-50 overflow-y-auto rounded-md border border-line-strong bg-ink-850 p-1 shadow-float"
       style={{ left: pos.left, top: pos.top, width: Math.min(width, window.innerWidth - 16), maxHeight: pos.maxH }}
     >
       {children}
@@ -737,7 +751,7 @@ interface MenuButtonProps {
   showLabel?: boolean;
   size?: ButtonSize;
   variant?: 'ghost' | 'secondary';
-  align?: 'start' | 'center' | 'end';
+  align?: PopoverAlign;
   className?: string;
 }
 

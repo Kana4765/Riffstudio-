@@ -16,7 +16,8 @@
     "tauri": "tauri",
     "android:init": "tauri android init && node scripts/android-permissions.mjs && tauri icon ./app-icon.png",
     "android:dev": "node scripts/android-permissions.mjs && tauri android dev",
-    "android:build": "node scripts/android-permissions.mjs && tauri android build --apk"
+    "android:build": "node scripts/android-permissions.mjs && tauri android build --apk",
+    "lint:design": "node scripts/design-lint.mjs"
   },
   "dependencies": {
     "@coderline/alphatab": "^1.6.0",

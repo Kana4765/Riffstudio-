@@ -37,7 +37,7 @@ function Pedal({
       {/* Enclosure paint strip and name plate. */}
       <span className="h-1 w-full shrink-0" style={{ backgroundColor: color, opacity: enabled ? 1 : 0.35 }} aria-hidden />
       <header className="hi flex items-center gap-2 border-b border-line bg-ink-850 px-3 py-2">
-        <span className={cx('h-2 w-2 rounded-full ring-1 ring-black/60', enabled ? 'bg-[#ff3b3b]' : 'bg-[#3a2626]')} aria-hidden />
+        <span className={cx('h-2 w-2 rounded-full ring-1 ring-black/60', enabled ? 'bg-led-on' : 'bg-led-off')} aria-hidden />
         <h3 className="micro" style={{ color: enabled ? color : '#9196a1' }}>
           {name}
         </h3>
@@ -119,7 +119,7 @@ const KIT_COLORS: Record<BuiltInDrumKitId, string> = {
   rock: '#ff8a1f',
   metal: '#f43f5e',
   jazz: '#38bdf8',
-  pop: '#c084fc',
+  pop: '#f472b6',
   electro: '#4ade80',
 };
 
@@ -144,7 +144,7 @@ function KitStatusLine({ status, custom }: { status: DrumKitStatus; custom: Cust
       </span>
     );
   return (
-    <span className="flex items-center gap-1.5 text-xs text-amber-300" title={status.reason}>
+    <span className="flex items-center gap-1.5 text-xs text-warn-300" title={status.reason}>
       <TriangleAlert size={14} /> Samples unavailable, using synth drums
     </span>
   );

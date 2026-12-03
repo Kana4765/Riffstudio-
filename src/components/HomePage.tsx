@@ -123,7 +123,8 @@ function NewRow({ icon: Icon, name, meta, title, colors, testId, onClick }: { ic
   );
 }
 
-const TABLE_COLS = 'grid-cols-[96px_minmax(0,1fr)_minmax(0,9rem)_64px_56px_minmax(0,7.5rem)_40px]';
+// The title column takes every pixel the fixed columns don't need.
+const TABLE_COLS = 'grid-cols-[72px_minmax(8rem,1fr)_minmax(0,7rem)_44px_40px_minmax(0,6.5rem)_32px]';
 
 function RecentRow({
   project,
@@ -180,7 +181,7 @@ function RecentRow({
   }
   return (
     <div className={cx('grid h-14 items-center gap-3 border-b border-line-soft px-3 transition-colors last:border-b-0 hover:bg-white/[0.03]', TABLE_COLS)}>
-      <button type="button" onClick={onOpen} aria-label={`Open ${title}`} className="well h-9 overflow-hidden rounded-sm p-1 ring-1 ring-line hover:ring-line-strong">
+      <button type="button" onClick={onOpen} aria-label={`Open ${title}`} className="well h-8 overflow-hidden rounded-sm p-1 ring-1 ring-line hover:ring-line-strong">
         <SongPreview song={song} className="h-full w-full" />
       </button>
       <button type="button" onClick={onOpen} className="flex min-w-0 items-center gap-2 text-left">

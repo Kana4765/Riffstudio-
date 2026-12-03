@@ -55,14 +55,14 @@ function errText(err: unknown): string {
 }
 
 const btn =
-  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-ink-800 px-3 text-sm font-medium text-zinc-100 hover:bg-ink-750 active:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-35';
+  'flex h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 rounded-md border border-line bg-ink-800 px-3 text-sm font-medium text-zinc-100 hover:bg-ink-750 active:bg-ink-700 disabled:cursor-not-allowed disabled:opacity-35';
 
 function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: BuiltInDrumKitId) => void; onCancel: () => void }) {
   const [name, setName] = useState('');
   const [base, setBase] = useState<BuiltInDrumKitId>('rock');
   return (
     <form
-      className="flex flex-col gap-2 rounded-xl border border-brand-500/40 bg-ink-950 p-2.5"
+      className="flex flex-col gap-2 rounded-md border border-brand-500/40 bg-ink-950 p-2.5"
       onSubmit={(e) => {
         e.preventDefault();
         if (name.trim()) onCreate(name.trim(), base);
@@ -79,7 +79,7 @@ function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: Bui
           if (e.key === 'Escape') onCancel();
           e.stopPropagation();
         }}
-        className="h-11 rounded-lg border border-ink-600 bg-ink-900 px-3 text-sm text-zinc-100 outline-none focus:border-brand-500"
+        className="h-11 rounded-md border border-ink-600 bg-ink-900 px-3 text-sm text-zinc-100 outline-none focus:border-brand-500"
       />
       <label className="flex flex-col gap-1 text-[11px] text-mist-400">
         Empty slots fall back to
@@ -87,7 +87,7 @@ function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: Bui
           value={base}
           aria-label="New kit fallback"
           onChange={(e) => setBase(e.target.value as BuiltInDrumKitId)}
-          className="h-11 rounded-lg border border-ink-600 bg-ink-900 px-2 text-sm text-zinc-100 outline-none"
+          className="h-11 rounded-md border border-ink-600 bg-ink-900 px-2 text-sm text-zinc-100 outline-none"
         >
           {DRUM_KITS.map((k) => (
             <option key={k.id} value={k.id}>
@@ -103,7 +103,7 @@ function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: Bui
         <button
           type="submit"
           disabled={!name.trim()}
-          className="flex h-11 flex-1 items-center justify-center gap-1 rounded-xl bg-brand-500 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:opacity-40"
+          className="flex h-11 flex-1 items-center justify-center gap-1 rounded-md bg-brand-500 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:opacity-40"
         >
           <Check size={15} /> Create
         </button>
@@ -282,7 +282,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
         aria-label="Drum kit manager"
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => e.stopPropagation()}
-        className="flex h-full w-full flex-col overflow-hidden bg-ink-850 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl sm:h-[88dvh] sm:max-w-5xl sm:rounded-2xl sm:ring-1 sm:ring-ink-700 sm:pt-0 sm:pb-0"
+        className="flex h-full w-full flex-col overflow-hidden bg-ink-850 pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-float sm:h-[88dvh] sm:max-w-5xl sm:rounded-md sm:ring-1 sm:ring-ink-700 sm:pt-0 sm:pb-0"
       >
         <header className="flex shrink-0 items-center gap-2 border-b border-line px-3 py-2">
           <h2 className="flex-1 text-base font-semibold text-zinc-50">Your drum kits</h2>
@@ -311,7 +311,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                 <button
                   type="button"
                   onClick={() => setCreating(true)}
-                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-brand-500 text-sm font-bold text-ink-950 hover:bg-brand-400"
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-500 text-sm font-bold text-ink-950 hover:bg-brand-400"
                 >
                   <Plus size={16} /> New Kit
                 </button>
@@ -345,7 +345,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                   type="button"
                   onClick={() => setSelectedId(k.id)}
                   className={cx(
-                    'flex min-h-11 shrink-0 flex-col items-start justify-center rounded-xl border px-3 py-1.5 text-left',
+                    'flex min-h-11 shrink-0 flex-col items-start justify-center rounded-md border px-3 py-1.5 text-left',
                     k.id === selectedId ? 'border-brand-500 bg-brand-500/10' : 'border-line bg-ink-950 hover:bg-ink-800',
                   )}
                 >
@@ -378,7 +378,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                         if (e.key === 'Enter') commitRename();
                         if (e.key === 'Escape') setRenameDraft(null);
                       }}
-                      className="h-11 min-w-0 flex-1 rounded-xl border border-brand-500 bg-ink-950 px-3 text-lg font-bold text-zinc-100 outline-none"
+                      className="h-11 min-w-0 flex-1 rounded-md border border-brand-500 bg-ink-950 px-3 text-lg font-bold text-zinc-100 outline-none"
                     />
                   ) : (
                     <h3 className="min-w-0 flex-1 truncate text-lg font-bold text-zinc-50">{selected.name}</h3>
@@ -419,7 +419,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                       </button>
                       <button
                         type="button"
-                        className="flex h-11 items-center gap-1 rounded-xl bg-danger-500 px-3 text-xs font-bold text-ink-950 hover:bg-danger-400"
+                        className="flex h-11 items-center gap-1 rounded-md bg-danger-500 px-3 text-xs font-bold text-ink-950 hover:bg-danger-400"
                         onClick={() =>
                           void run(async () => {
                             const { id, baseKit, name } = selected;
@@ -446,7 +446,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-ink-950 p-2">
+                <div className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-ink-950 p-2">
                   <label className="flex items-center gap-2 text-xs text-mist-400">
                     Fallback kit for empty slots
                     <select
@@ -461,7 +461,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                           }
                         })
                       }
-                      className="h-11 rounded-lg border border-ink-600 bg-ink-800 px-2 text-sm text-zinc-100 outline-none"
+                      className="h-11 rounded-md border border-ink-600 bg-ink-800 px-2 text-sm text-zinc-100 outline-none"
                     >
                       {DRUM_KITS.map((k) => (
                         <option key={k.id} value={k.id}>
@@ -475,7 +475,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                     type="button"
                     disabled={usedByTrack}
                     onClick={() => props.onUseKit(selected)}
-                    className="flex h-11 items-center gap-1.5 rounded-xl bg-brand-500 px-4 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:bg-go-500/15 disabled:text-go-400"
+                    className="flex h-11 items-center gap-1.5 rounded-md bg-brand-500 px-4 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:bg-go-500/15 disabled:text-go-400"
                   >
                     {usedByTrack ? (
                       <>
@@ -496,7 +496,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                       <li
                         key={note}
                         className={cx(
-                          'flex flex-wrap items-center gap-2 rounded-xl border p-2',
+                          'flex flex-wrap items-center gap-2 rounded-md border p-2',
                           isRec ? 'border-danger-500/60 bg-danger-500/10' : 'border-line bg-ink-900',
                         )}
                       >

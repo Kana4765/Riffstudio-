@@ -1,60 +1,91 @@
 @import 'tailwindcss';
 
 /*
- * RiffForge design tokens: a hardware-style studio surface.
+ * RiffForge design tokens: a hardware-style studio surface. See DESIGN.md for the rules.
+ *
+ * This @theme is LOCKED: Tailwind's default colour palette, radius scale and shadow scale are removed
+ * (`--color-*: initial` etc.), so off-brand classes such as `bg-indigo-500`, `rounded-2xl` or `shadow-2xl` generate
+ * no CSS at all. Only the tokens below exist. scripts/design-lint.mjs (run by CI) also rejects them in source.
  *
  * - Depth comes from flat charcoal layers and 1px hairlines, not from blur: ink-950 is the canvas, ink-900 the
  *   panels and bars, ink-850 raised controls, and recessed wells (inputs, LCD, fader slots) sink back to black.
  * - Every edge is a hairline (`line`, white at 8 %) with an optional 1px top highlight (`.hi`).
- * - Corners are machined, not bubbly: 2–6 px everywhere (the Tailwind radius scale is re-mapped below, so
- *   `rounded-lg` and friends can never grow soft again). Only knobs, LEDs and dots are round.
- * - Amber (#ff8a1f) is reserved for active selections and toggles; green means "playing"; red is destructive.
- *   Track colours are the only other colours in the UI.
+ * - Corners are machined: 2–6 px. Only knobs, LEDs and tiny status dots are round.
+ * - Amber (`brand`, #ff8a1f) is reserved for active selections, toggles and the edit cursor; green (`go`) means
+ *   "playing"; red (`danger`) is destructive; `warn` is for notices. Track colours are the only other colours.
  */
 @theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+
+  /* Surfaces */
   --color-ink-950: #0d0e11; /* app canvas */
   --color-ink-900: #14161a; /* panels, bars */
   --color-ink-850: #191b20; /* raised controls, cards */
-  --color-ink-800: #1f2228; /* controls */
-  --color-ink-750: #262930; /* control hover */
-  --color-ink-700: #2c3038; /* borders */
-  --color-ink-600: #3a3f49; /* strong borders */
-  --color-ink-500: #4d535f;
+  --color-ink-800: #1f2228; /* controls, hover */
+  --color-ink-750: #262930; /* control pressed */
+  --color-ink-700: #2c3038; /* strong fills */
+  --color-ink-600: #3a3f49; /* strong borders, handles */
+  --color-ink-500: #4d535f; /* empty readouts */
   --color-well: #08090b; /* recessed wells: LCD, inputs, fader slots */
   --color-line: rgb(255 255 255 / 0.08); /* hairline borders */
   --color-line-strong: rgb(255 255 255 / 0.14);
   --color-line-soft: rgb(255 255 255 / 0.05);
+  --color-white: #fff;
+  --color-black: #000;
+
+  /* Text */
+  --color-zinc-50: #f4f4f5; /* primary text */
+  --color-zinc-100: #e8e9ec;
+  --color-zinc-200: #d4d6db;
   --color-mist-300: #c4c8d0; /* secondary text */
   --color-mist-400: #9196a1; /* muted text */
-  --color-mist-500: #6b707c; /* subtle text */
+  --color-mist-500: #6b707c; /* captions, micro labels */
+
+  /* Accent budget */
   --color-brand-300: #ffc28a;
   --color-brand-400: #ffa24d;
   --color-brand-500: #ff8a1f;
   --color-brand-600: #e97300;
   --color-go-400: #4ade80;
   --color-go-500: #22c55e;
+  --color-danger-100: #ffe4e8;
   --color-danger-400: #fb7185;
   --color-danger-500: #f43f5e;
+  --color-danger-950: #2a0f15;
+  --color-warn-200: #fde68a;
+  --color-warn-300: #fcd34d;
+  --color-warn-500: #f59e0b;
+
+  /* Hardware details */
+  --color-cap: #c4c7cd; /* fader cap */
+  --color-led-on: #ff3b3b;
+  --color-led-off: #3a2626;
+
   /* Both families are bundled (@fontsource-variable), so Windows and Android render the same type offline. */
   --font-sans: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'Roboto Mono', ui-monospace, monospace;
   --animate-pop: pop-in 120ms ease-out;
 
-  /* Machined corners: the whole radius scale tops out at 6px. */
+  /* Machined corners: nothing above 6px exists. */
   --radius-xs: 2px;
   --radius-sm: 3px;
   --radius-md: 4px;
-  --radius-lg: 4px;
-  --radius-xl: 5px;
-  --radius-2xl: 6px;
-  --radius-3xl: 6px;
+  --radius-lg: 6px;
 
-  /* Crisp separation for floating panels instead of soft glows. */
-  --shadow-sm: inset 0 1px 0 rgb(255 255 255 / 0.04);
-  --shadow-md: 0 1px 0 rgb(0 0 0 / 0.6);
-  --shadow-lg: 0 0 0 1px rgb(0 0 0 / 0.55), 0 8px 16px -8px rgb(0 0 0 / 0.7);
-  --shadow-xl: 0 0 0 1px rgb(0 0 0 / 0.55), 0 10px 20px -10px rgb(0 0 0 / 0.75);
-  --shadow-2xl: 0 0 0 1px rgb(0 0 0 / 0.6), 0 12px 24px -12px rgb(0 0 0 / 0.8);
+  /* The one floating-panel shadow: a hard 1px outline plus a short, dark falloff. */
+  --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.6), 0 12px 24px -12px rgb(0 0 0 / 0.8);
+}
+
+/* Default border colour is the hairline (the removed palette used to supply it). */
+@layer base {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    border-color: var(--color-line);
+  }
 }
 
 /* 1px top-edge highlight on raised surfaces (composes with Tailwind rings). */

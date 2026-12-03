@@ -930,9 +930,9 @@ export default function App() {
       key={toast.id}
       role="status"
       className={cx(
-        'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-md py-2 pr-1.5 pl-3.5 text-[13px] shadow-2xl ring-1',
+        'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-md py-2 pr-1.5 pl-3.5 text-[13px] shadow-float ring-1',
         view === 'studio' && isMobile ? (short ? 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
-        toast.kind === 'error' ? 'bg-[#2a0f15] text-rose-100 ring-danger-500/50' : 'bg-ink-850 text-zinc-100 ring-line-strong',
+        toast.kind === 'error' ? 'bg-danger-950 text-danger-100 ring-danger-500/50' : 'bg-ink-850 text-zinc-100 ring-line-strong',
       )}
       style={{ transform: 'translateX(-50%)' }}
     >
@@ -944,7 +944,7 @@ export default function App() {
             toast.action?.run();
             setToast(null);
           }}
-          className="h-8 shrink-0 rounded-lg px-3 text-sm font-semibold text-brand-400 hover:bg-ink-700"
+          className="h-8 shrink-0 rounded-md px-3 text-sm font-semibold text-brand-400 hover:bg-ink-700"
         >
           {toast.action.label}
         </button>

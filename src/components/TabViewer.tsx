@@ -231,19 +231,19 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   return (
     <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain bg-ink-950 px-2 py-3 sm:px-4" data-testid="tab-viewer">
       {tex.overflowBars.length > 0 && (
-        <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
+        <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-md bg-warn-500/15 px-3 py-2 text-xs text-warn-200 ring-1 ring-warn-500/40">
           <AlertTriangle size={14} />
           Bar {tex.overflowBars.map((b) => b + 1).join(', ')} {tex.overflowBars.length > 1 ? 'are' : 'is'} too full — beats past the bar
           line are hidden and muted. Shorten or delete beats.
         </div>
       )}
       {slowRender && !error && (
-        <div className="mb-2 rounded-lg bg-amber-500/15 px-3 py-2 text-xs text-amber-200 ring-1 ring-amber-500/40">
+        <div className="mb-2 rounded-md bg-warn-500/15 px-3 py-2 text-xs text-warn-200 ring-1 ring-warn-500/40">
           The tablature is taking unusually long to draw. Playback and editing still work; if this persists, restart the app.
         </div>
       )}
       {error && (
-        <div className="mb-2 rounded-lg bg-danger-500/15 px-3 py-2 text-xs text-danger-400 ring-1 ring-danger-500/40">
+        <div className="mb-2 rounded-md bg-danger-500/15 px-3 py-2 text-xs text-danger-400 ring-1 ring-danger-500/40">
           Notation error: {error}
         </div>
       )}

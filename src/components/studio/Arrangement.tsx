@@ -374,7 +374,8 @@ export function Arrangement(props: ArrangementProps) {
                 <Plus size={16} /> Add track
               </button>
             </div>
-            <div className="flex items-center px-3 text-[11px] text-mist-500">
+            {/* Sticky to the visible area so the hint wraps inside the viewport instead of running off the right edge. */}
+            <div className="sticky flex items-center px-3 py-1 text-[11px] leading-snug text-mist-500" style={{ left: headerW, width: `min(${g.total + 56}px, calc(100vw - ${headerW}px))` }}>
               {touch
                 ? 'Tap a bar to select it, tap again to edit · drag along the bar numbers to select several'
                 : 'Click a bar to select it, double-click to edit · drag along the bar numbers (or Shift+click) to select several'}

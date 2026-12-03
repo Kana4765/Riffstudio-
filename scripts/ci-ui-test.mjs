@@ -9,6 +9,7 @@ import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve } from 'node:path';
 import { chromium } from 'playwright';
+import { lintDesign } from './design-lint.mjs';
 
 const root = resolve('dist');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.woff': 'font/woff', '.otf': 'font/otf', '.ttf': 'font/ttf', '.json': 'application/json' };
@@ -28,6 +29,23 @@ let failures = 0;
 function check(cond, msg) {
   console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`);
   if (!cond) failures += 1;
+}
+
+// ------------------------------------------------------------------------------------------------ design guardrails
+// Static anti-drift check (DESIGN.md): banned radii, shadows, palettes, gradients, blur, emoji, hover-hiding.
+console.log('--- design guardrails');
+{
+  const problems = lintDesign();
+  for (const p of problems) console.log(`     ${p}`);
+  check(problems.length === 0, `no banned styling in src/ (${problems.length} violation(s))`);
+}
+// The locked theme must really drop the default palette and soft radii from the built CSS.
+{
+  const assets = join(root, 'assets');
+  const css = existsSync(assets) ? (await import('node:fs')).readdirSync(assets).filter((f) => f.endsWith('.css')).map((f) => readFileSync(join(assets, f), 'utf8')).join('\n') : '';
+  check(css.length > 0, 'the built stylesheet exists');
+  check(!/--color-(?:indigo|purple|violet|blue|slate|gray)-\d/.test(css), 'the built CSS has no default palette variables');
+  check(!/\.rounded-(?:xl|2xl)\b/.test(css) && !/\.shadow-2xl\b/.test(css), 'the built CSS has no soft radius or shadow utilities');
 }
 
 const tabTexts = (page) => page.evaluate(() => [...document.querySelectorAll('.at-surface svg text')].map((t) => (t.textContent ?? '').trim()));
