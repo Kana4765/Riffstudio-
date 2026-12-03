@@ -118,7 +118,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
   });
 
   await step('fast entry: auto-advance, power chord, repeat', async () => {
-    const status = async () => (await page.getByTestId('tab-toolbar').innerText()).split('\n').pop() ?? '';
+    const status = async () => (await page.getByTestId('tab-toolbar').innerText()).split('\n').find((l) => l.includes('Beat')) ?? '';
     await page.getByTestId('add-bar-end').click();
     for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
     await page.getByTestId('auto-advance').click();
