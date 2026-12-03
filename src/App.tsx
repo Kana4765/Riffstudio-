@@ -977,7 +977,6 @@ export default function App() {
   }
 
   const touch = isMobile || coarse;
-  const selectedBar = song.bars[cursor.barIndex] ?? song.bars[0];
   const clipboardInfo: ClipboardInfo | null = clipboard
     ? {
         bars: clipboard.bars.length,
