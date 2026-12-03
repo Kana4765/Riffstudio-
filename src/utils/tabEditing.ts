@@ -1,4 +1,4 @@
-import type { Bar, Duration, PitchedTrack, TabBeat, TabNote } from '../types/song';
+import { nextBend, type Bar, type Duration, type PitchedTrack, type TabBeat, type TabNote } from '../types/song';
 import { barTicks, beatTicks, beatsInBar, clamp, uid } from './timing';
 
 export interface TabCursor {
@@ -15,7 +15,19 @@ export interface PendingRhythm {
   tuplet: boolean;
 }
 
-export type NoteFlag = 'palmMute' | 'hammerOn' | 'bend' | 'slide' | 'harmonic' | 'tied';
+export type NoteFlag =
+  | 'palmMute'
+  | 'hammerOn'
+  | 'bend'
+  | 'slide'
+  | 'harmonic'
+  | 'tied'
+  | 'dead'
+  | 'pinchHarmonic'
+  | 'vibrato'
+  | 'letRing'
+  | 'tap'
+  | 'tremolo';
 
 export function getBeatAt(track: PitchedTrack, barIndex: number, position: number): TabBeat | undefined {
   return track.beats.find((b) => b.barIndex === barIndex && b.position === position);
@@ -69,7 +81,7 @@ export function toggleNoteFlag(track: PitchedTrack, cursor: TabCursor, flag: Not
   if (!beat) return track;
   const note = beat.notes.find((n) => n.stringIndex === cursor.stringIndex);
   if (note) {
-    const updated: TabNote = { ...note, [flag]: !note[flag] };
+    const updated = toggledNote(note, flag);
     return replaceBeat(track, { ...beat, notes: beat.notes.map((n) => (n === note ? updated : n)) });
   }
   // No note on the cursor string: palm mute applies to the whole beat (common for chugged chords).
@@ -78,6 +90,81 @@ export function toggleNoteFlag(track: PitchedTrack, cursor: TabCursor, flag: Not
     return replaceBeat(track, { ...beat, notes: beat.notes.map((n) => ({ ...n, palmMute: !allOn })) });
   }
   return track;
+}
+
+/** A note with `flag` toggled. Bend cycles through its sizes (off → ½ → Full → 1½ → Pre → off). */
+export function toggledNote(note: TabNote, flag: NoteFlag): TabNote {
+  if (flag === 'bend') return { ...note, bend: nextBend(note.bend) };
+  const on = !note[flag];
+  const next: TabNote = { ...note };
+  // Optional flags are dropped rather than stored as false, so saved projects stay small.
+  if (flag === 'palmMute' || flag === 'hammerOn' || flag === 'slide' || flag === 'harmonic') next[flag] = on;
+  else if (on) next[flag] = true;
+  else delete next[flag];
+  // A natural and a pinch harmonic can't sit on the same note.
+  if (on && flag === 'harmonic') delete next.pinchHarmonic;
+  if (on && flag === 'pinchHarmonic') next.harmonic = false;
+  return next;
+}
+
+/**
+ * Power chord on the cursor: the root on the cursor string, the fifth on the next string up and, with `octave`,
+ * the root an octave up on the string above that. Frets come from the track's tuning, so drop tunings give the
+ * one-finger shape automatically. Replaces the notes of the cursor beat (or adds a beat). Returns null when the
+ * chord doesn't fit: no string above the root, or the fifth would be off the fretboard. The octave is left out
+ * when it doesn't fit.
+ */
+export function stampPowerChord(track: PitchedTrack, cursor: TabCursor, rhythm: PendingRhythm, rootFret: number, octave: boolean): PitchedTrack | null {
+  const s = cursor.stringIndex;
+  if (s < 2 || s > track.tuning.length) return null;
+  const root = clamp(Math.round(rootFret), 0, 24);
+  const rootPitch = track.tuning[s - 1] + root;
+  const fretOn = (stringIndex: number, pitch: number) => pitch - track.tuning[stringIndex - 1];
+  const fifth = fretOn(s - 1, rootPitch + 7);
+  if (fifth < 0 || fifth > 24) return null;
+  const existing = getBeatAt(track, cursor.barIndex, cursor.position);
+  const template = existing?.notes.find((n) => n.stringIndex === s);
+  const make = (stringIndex: number, fret: number): TabNote => ({ ...emptyNote(stringIndex, fret), palmMute: template?.palmMute ?? false });
+  const notes: TabNote[] = [make(s, root), make(s - 1, fifth)];
+  if (octave && s >= 3) {
+    const oct = fretOn(s - 2, rootPitch + 12);
+    if (oct >= 0 && oct <= 24) notes.push(make(s - 2, oct));
+  }
+  notes.sort((a, b) => a.stringIndex - b.stringIndex);
+  if (existing) return replaceBeat(track, { ...existing, isRest: false, notes });
+  return appendBeat(track, cursor.barIndex, newBeat(cursor.barIndex, 0, rhythm, false, notes)).track;
+}
+
+/** The beat just before the cursor: earlier in the bar, or the last beat of the previous bar. */
+export function previousBeat(track: PitchedTrack, cursor: TabCursor): TabBeat | undefined {
+  if (cursor.position > 0) return getBeatAt(track, cursor.barIndex, cursor.position - 1);
+  if (cursor.barIndex === 0) return undefined;
+  const prev = beatsInBar(track, cursor.barIndex - 1);
+  return prev.length > 0 ? getBeatAt(track, cursor.barIndex - 1, prev.length - 1) : undefined;
+}
+
+/**
+ * Repeats the previous beat (rhythm, notes and techniques) at the cursor: overwrites the cursor beat, or fills the
+ * empty slot. Ties are not repeated, so every copy is picked. Returns null when there is no previous beat.
+ */
+export function repeatPreviousBeat(track: PitchedTrack, cursor: TabCursor): PitchedTrack | null {
+  const source = previousBeat(track, cursor);
+  if (!source) return null;
+  const notes = source.notes.map((n) => {
+    const copy: TabNote = { ...n };
+    delete copy.tied;
+    return copy;
+  });
+  const content = { duration: source.duration, dotted: source.dotted, isRest: source.isRest, notes };
+  const existing = getBeatAt(track, cursor.barIndex, cursor.position);
+  if (existing) {
+    const next: TabBeat = { ...existing, ...content };
+    if (source.tuplet === 3) next.tuplet = 3;
+    else delete next.tuplet;
+    return replaceBeat(track, next);
+  }
+  const beat = newBeat(cursor.barIndex, 0, { duration: source.duration, dotted: source.dotted, tuplet: source.tuplet === 3 }, source.isRest, notes);
+  return appendBeat(track, cursor.barIndex, beat).track;
 }
 
 export function setBeatDuration(track: PitchedTrack, cursor: TabCursor, duration: Duration): PitchedTrack {

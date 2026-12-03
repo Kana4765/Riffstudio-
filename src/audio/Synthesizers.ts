@@ -29,6 +29,8 @@ export interface StringNoteOptions {
   palmMute?: boolean;
   hammerOn?: boolean;
   harmonic?: boolean;
+  /** Pitch vibrato (about ±0.3 semitone at 5.5 Hz), fading in after the attack. */
+  vibrato?: boolean;
   /** Pitch glide in semitones relative to `midi`, ramped between the given times. */
   glide?: { semitones: number; start: number; end: number };
 }
@@ -259,6 +261,22 @@ export class SynthKit {
 
     const nodes: AudioNode[] = [src, exciteFilter, exciteGain, delay, loopFilter, feedback, out];
     const hardEnd = end + RELEASE_TAIL * 2;
+
+    // Vibrato: an LFO wobbles the loop delay (shorter delay = higher pitch), fading in once the note has spoken.
+    if (o.vibrato) {
+      const lfo = ctx.createOscillator();
+      lfo.frequency.value = 5.5;
+      const depth = ctx.createGain();
+      const amount = loopDelay(k, f0) * (1 - Math.pow(2, -0.3 / 12));
+      const onset = t + Math.min(0.15, Math.max(0.03, (end - t) * 0.2));
+      depth.gain.setValueAtTime(0, t);
+      depth.gain.setValueAtTime(0, onset);
+      depth.gain.linearRampToValueAtTime(amount, onset + 0.15);
+      lfo.connect(depth).connect(delay.delayTime);
+      lfo.start(t);
+      lfo.stop(hardEnd);
+      nodes.push(lfo, depth);
+    }
     scheduleCleanup(ctx, nodes, hardEnd);
 
     let releasedAt = Number.POSITIVE_INFINITY;

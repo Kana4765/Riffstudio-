@@ -1,11 +1,14 @@
 import {
   CUSTOM_PRESET,
+  CUSTOM_TUNING_RANGE,
   createFxChain,
   findTuningPreset,
   isFxPresetName,
+  tuningName,
   type FxPresetName,
 } from '../constants/presets';
 import {
+  bendTypeOf,
   DRUM_NOTES,
   DURATIONS,
   MAX_BPM,
@@ -170,6 +173,21 @@ export function applyTuning(track: PitchedTrack, presetName: string): PitchedTra
   };
 }
 
+/**
+ * Sets a per-string tuning (highest string first). Frets are kept, so notes sound at the new pitch; notes on
+ * strings the tuning doesn't have are dropped. Pitches are clamped to the custom-tuning range.
+ */
+export function applyCustomTuning(track: PitchedTrack, pitches: readonly number[]): PitchedTrack {
+  if (pitches.length < 1) return track;
+  const tuning = pitches.map((p) => Math.round(Math.min(CUSTOM_TUNING_RANGE.max, Math.max(CUSTOM_TUNING_RANGE.min, p))));
+  return {
+    ...track,
+    tuning,
+    tuningPreset: tuningName(tuning),
+    beats: track.beats.map((b) => ({ ...b, notes: b.notes.filter((n) => n.stringIndex <= tuning.length) })),
+  };
+}
+
 export function applyFxPreset(track: PitchedTrack, presetName: string): PitchedTrack {
   if (!isFxPresetName(presetName)) return { ...track, fxChain: { ...track.fxChain, preset: CUSTOM_PRESET } };
   return { ...track, fxChain: createFxChain(presetName) };
@@ -220,10 +238,16 @@ function normalizeNote(v: unknown, strings: number): TabNote | null {
     fret: Math.round(num(v.fret, 0, 0, 24)),
     palmMute: bool(v.palmMute),
     hammerOn: bool(v.hammerOn),
-    bend: bool(v.bend),
+    bend: bendTypeOf(v.bend),
     slide: bool(v.slide),
     harmonic: bool(v.harmonic),
     ...(v.tied === true ? { tied: true } : {}),
+    ...(v.dead === true ? { dead: true } : {}),
+    ...(v.pinchHarmonic === true ? { pinchHarmonic: true } : {}),
+    ...(v.vibrato === true ? { vibrato: true } : {}),
+    ...(v.letRing === true ? { letRing: true } : {}),
+    ...(v.tap === true ? { tap: true } : {}),
+    ...(v.tremolo === true ? { tremolo: true } : {}),
   };
 }
 

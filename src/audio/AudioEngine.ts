@@ -1,5 +1,7 @@
 import {
+  BEND_SEMITONES,
   PPQ,
+  bendTypeOf,
   type BuiltInDrumKitId,
   isDrumTrack,
   type DrumKitId,
@@ -34,7 +36,13 @@ export type BarEvent =
       palmMute: boolean;
       hammerOn: boolean;
       harmonic: boolean;
-      bend: boolean;
+      /** Semitones the note bends up to after the attack (0 = no bend). */
+      bendSemis: number;
+      /** Dead (muted) note: a short percussive click. */
+      dead: boolean;
+      vibrato: boolean;
+      /** Keeps ringing past its written value (until the next note on its string). */
+      letRing: boolean;
       /** Semitone distance to the slide target, if this note slides. */
       slideSemis: number;
     }
@@ -202,31 +210,69 @@ export function compileBarEvents(song: Song, barIndex: number): BarEvent[] {
         if (note.stringIndex < 1 || note.stringIndex > track.tuning.length) continue;
         // Tied notes don't re-pick: the first note of the chain already sustains through them.
         if (note.tied) continue;
-        const midi = note.harmonic ? harmonicPitch(track, note) : notePitch(track, note);
+        const bend = bendTypeOf(note.bend);
+        const dead = note.dead === true;
+        let midi = note.harmonic ? harmonicPitch(track, note) : notePitch(track, note);
+        // A pinch harmonic squeals two octaves and a fifth above the fretted note; a pre-bend sounds already bent.
+        if (note.pinchHarmonic && !note.harmonic) midi += 19;
+        if (bend === 'pre') midi += BEND_SEMITONES.pre;
         let slideSemis = 0;
-        if (note.slide) {
+        if (note.slide && !dead) {
           const nextBeat = fitting[i + 1]?.beat ?? firstBeatOfNextBar(song, track, barIndex);
           const target = nextBeat?.notes.find((n) => n.stringIndex === note.stringIndex);
           slideSemis = target ? target.fret - note.fret : -Math.min(5, note.fret);
         }
-        events.push({
-          kind: 'string',
-          tick: lb.startTick,
+        const legato = note.hammerOn || note.tap === true;
+        const length = beatTicks(lb.beat) + (ties.get(`${lb.beat.id}:${note.stringIndex}`) ?? 0);
+        const base = {
+          kind: 'string' as const,
           trackId: track.id,
           stringKey: `${track.id}:${note.stringIndex}`,
-          durationTicks: beatTicks(lb.beat) + (ties.get(`${lb.beat.id}:${note.stringIndex}`) ?? 0),
           midi,
-          velocity: note.palmMute ? 0.78 : note.hammerOn ? 0.6 : 0.92,
-          palmMute: note.palmMute,
-          hammerOn: note.hammerOn,
-          harmonic: note.harmonic,
-          bend: note.bend,
+          velocity: dead ? 0.7 : note.palmMute ? 0.78 : legato ? 0.6 : 0.92,
+          palmMute: note.palmMute || dead,
+          hammerOn: legato,
+          harmonic: note.harmonic || note.pinchHarmonic === true,
+          bendSemis: bend && bend !== 'pre' && !dead ? BEND_SEMITONES[bend] : 0,
+          dead,
+          vibrato: note.vibrato === true && !dead,
+          letRing: note.letRing === true && !dead,
           slideSemis,
-        });
+        };
+        if (note.tremolo && !dead) {
+          // Tremolo picking: re-pick the note every sixteenth for its whole value.
+          for (let at = 0, k = 0; at < length; at += TREMOLO_TICKS, k++) {
+            events.push({ ...base, tick: lb.startTick + at, durationTicks: Math.min(TREMOLO_TICKS, length - at), velocity: k % 2 === 0 ? 0.9 : 0.8, slideSemis: 0 });
+          }
+        } else {
+          events.push({ ...base, tick: lb.startTick, durationTicks: length });
+        }
       }
     });
   }
   return events.sort((a, b) => a.tick - b.tick);
+}
+
+/** Tremolo picking rate: sixteenth notes. */
+const TREMOLO_TICKS = PPQ / 4;
+/** How long a let-ring note may sustain past its value (the next note on its string still cuts it). */
+const LET_RING_SECONDS = 2.5;
+
+type StringEvent = Extract<BarEvent, { kind: 'string' }>;
+
+/**
+ * Sounding length, pitch glide and vibrato of a string event that starts at `time` with a written length of
+ * `written` seconds. Shared by live playback and the offline self-test so both sound the same.
+ */
+export function stringEventShape(ev: StringEvent, time: number, written: number): { duration: number; glide?: { semitones: number; start: number; end: number }; vibrato: boolean } {
+  const duration = ev.dead ? Math.min(written, 0.06) : ev.palmMute ? Math.min(written, 0.2) : ev.letRing ? Math.max(written, LET_RING_SECONDS) : written;
+  const glide =
+    ev.bendSemis > 0
+      ? { semitones: ev.bendSemis, start: time + written * 0.08, end: time + written * 0.4 }
+      : ev.slideSemis !== 0
+        ? { semitones: ev.slideSemis, start: time + written * 0.45, end: time + written * 0.92 }
+        : undefined;
+  return { duration, glide, vibrato: ev.vibrato };
 }
 
 function firstBeatOfNextBar(song: Song, track: PitchedTrack, barIndex: number) {
@@ -670,22 +716,19 @@ export class AudioEngine {
     if (isDrumTrack(track)) return;
     const humanize = track.instrumentType === 'synth' ? 0 : Math.random() * 0.004;
     const t = time + humanize;
-    const duration = ev.durationTicks * this.schedSecPerTick;
+    const written = ev.durationTicks * this.schedSecPerTick;
     this.stringVoices.get(ev.stringKey)?.release(t);
-    const glide = ev.bend
-      ? { semitones: 2, start: t + duration * 0.08, end: t + duration * 0.4 }
-      : ev.slideSemis !== 0
-        ? { semitones: ev.slideSemis, start: t + duration * 0.45, end: t + duration * 0.92 }
-        : undefined;
+    const shape = stringEventShape(ev, t, written);
     const voice = this.playPitched(track, channel.input, {
       time: t,
-      duration: ev.palmMute ? Math.min(duration, 0.2) : duration,
+      duration: shape.duration,
       midi: ev.midi,
       velocity: ev.velocity,
       palmMute: ev.palmMute,
       hammerOn: ev.hammerOn,
       harmonic: ev.harmonic,
-      glide,
+      vibrato: shape.vibrato,
+      glide: shape.glide,
     });
     this.stringVoices.set(ev.stringKey, voice);
     this.track_(voice);
@@ -726,6 +769,7 @@ export class AudioEngine {
       palmMute: boolean;
       hammerOn: boolean;
       harmonic: boolean;
+      vibrato?: boolean;
       glide?: { semitones: number; start: number; end: number };
     },
   ): VoiceHandle {

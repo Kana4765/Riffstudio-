@@ -26,11 +26,12 @@ export function buildBeats(bars: BeatSpec[][]): TabBeat[] {
         notes: (spec.notes ?? []).map(([stringIndex, fret, flags]) => ({
           stringIndex,
           fret,
-          palmMute: flags?.palmMute ?? false,
-          hammerOn: flags?.hammerOn ?? false,
-          bend: flags?.bend ?? false,
-          slide: flags?.slide ?? false,
-          harmonic: flags?.harmonic ?? false,
+          palmMute: false,
+          hammerOn: false,
+          bend: false as const,
+          slide: false,
+          harmonic: false,
+          ...flags,
         })),
       });
     });
@@ -70,7 +71,7 @@ const BASS_LINE: BeatSpec[][] = [
 const LEAD_LINE: BeatSpec[][] = [
   [
     { d: 4, notes: [[2, 10]] },
-    { d: 8, notes: [[2, 13, { bend: true }]] },
+    { d: 8, notes: [[2, 13, { bend: 'full' }]] },
     { d: 8, notes: [[2, 13]] },
     { d: 2, notes: [[1, 10]] },
   ],
@@ -80,7 +81,7 @@ const LEAD_LINE: BeatSpec[][] = [
     { d: 4, notes: [[1, 8]] },
     { d: 8, notes: [[2, 13]] },
     { d: 8, notes: [[2, 10]] },
-    { d: 4, notes: [[2, 13, { bend: true }]] },
+    { d: 4, notes: [[2, 13, { bend: 'full' }]] },
   ],
   [
     { d: 4, dotted: true, notes: [[2, 10]] },

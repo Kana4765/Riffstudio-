@@ -117,6 +117,64 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Control+z');
   });
 
+  await step('fast entry: auto-advance, power chord, repeat', async () => {
+    const status = async () => (await page.getByTestId('tab-toolbar').innerText()).split('\n').pop() ?? '';
+    await page.getByTestId('add-bar-end').click();
+    for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+    await page.getByTestId('auto-advance').click();
+    check((await page.getByTestId('auto-advance').getAttribute('aria-pressed')) === 'true', 'the Auto toggle turns auto-advance on');
+    const zeros = (await tabTexts(page)).filter((t) => t === '0').length;
+    await page.keyboard.press('0');
+    await page.waitForTimeout(150);
+    check((await status()).includes('Beat 2'), `typing 0 writes a fret and moves on (${await status()})`);
+    await page.keyboard.press('1');
+    await page.waitForTimeout(200);
+    check((await status()).includes('Beat 2'), 'a 1 waits for a possible second digit');
+    await page.keyboard.press('2');
+    await page.waitForTimeout(150);
+    check((await status()).includes('Beat 3'), `1 then 2 writes fret 12 and moves on (${await status()})`);
+    await page.keyboard.press('p');
+    await page.waitForTimeout(150);
+    check((await status()).includes('Beat 4'), 'P stamps a power chord and moves on');
+    await page.keyboard.press('/');
+    await waitTab(page);
+    await page.waitForTimeout(300);
+    check((await status()).includes('Beat 5'), '/ repeats the previous beat and moves on');
+    const twelves = (await tabTexts(page)).filter((t) => t === '12').length;
+    const after = (await tabTexts(page)).filter((t) => t === '0').length;
+    check(twelves >= 1 && after >= zeros + 1, `the riff is in the tab (12s: ${twelves}, 0s: ${zeros} → ${after})`);
+    await page.getByTestId('auto-advance').click();
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('x');
+    await page.waitForTimeout(150);
+    check((await page.getByRole('button', { name: 'X', exact: true }).first().getAttribute('aria-pressed')) === 'true', 'X marks a dead note');
+    await page.keyboard.press('b');
+    await page.keyboard.press('b');
+    await page.waitForTimeout(150);
+    check(await page.getByRole('button', { name: 'Bend Full' }).first().isVisible(), 'B pressed twice sets a full bend (½ → Full)');
+    await page.keyboard.press('ArrowLeft');
+    await page.keyboard.press('Shift+N');
+    await page.keyboard.press('v');
+    await waitTab(page);
+    await page.waitForTimeout(300);
+    const texts = await tabTexts(page);
+    check(texts.some((t) => /P\.H\./.test(t)), 'Shift+N adds a pinch harmonic (P.H. in the tab)');
+  });
+
+  await step('custom tuning', async () => {
+    const select = page.locator('select[aria-label="Tuning"]').first();
+    await select.selectOption('__custom__');
+    check(await page.getByTestId('tuning-editor').isVisible(), 'Custom… opens the tuning editor');
+    const before = await page.getByTestId('tuning-string-6').innerText();
+    await page.getByRole('button', { name: 'String 6 down a semitone' }).click();
+    const after = await page.getByTestId('tuning-string-6').innerText();
+    check(before !== after, `a string goes down a semitone (${before} → ${after})`);
+    await page.getByTestId('tuning-apply').click();
+    const label = await select.locator('option:checked').innerText();
+    check(/Custom|Drop/.test(label), `the track takes the new tuning (${label})`);
+    await page.keyboard.press('Control+z');
+  });
+
   await step('tempo', async () => {
     await page.getByTestId('tempo-button').click();
     await page.getByTestId('bpm-input').fill('150');

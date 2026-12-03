@@ -2,9 +2,11 @@
  * Unit tests for bar copy / paste / duplicate / clear / delete (src/utils/songOps.ts).
  *   npx tsx scripts/ci-songops-test.ts
  */
+import { findTuningPreset } from '../src/constants/presets';
 import { createDemoSong } from '../src/data/demoSong';
-import { isDrumTrack, isPitchedTrack, type Song, type Track } from '../src/types/song';
+import { isDrumTrack, isPitchedTrack, type PitchedTrack, type Song, type Track } from '../src/types/song';
 import { clearBars, copyBars, createTrack, deleteBars, isBarClipboard, normalizeSong, pasteBars } from '../src/utils/songOps';
+import { getBeatAt, moveCursorHorizontal, repeatPreviousBeat, stampPowerChord, toggleNoteFlag, writeFret, type PendingRhythm } from '../src/utils/tabEditing';
 
 let failures = 0;
 function check(cond: boolean, msg: string): void {
@@ -120,5 +122,59 @@ const bars = demo.bars.length;
   check(all.bars.length === 1 && all.tracks.every((t) => (isDrumTrack(t) ? t.hits.length === 0 : t.beats.length === 0)), 'deleting every bar leaves one empty bar');
 }
 
-console.log(failures === 0 ? 'ALL BAR CLIPBOARD TESTS PASSED' : `${failures} BAR CLIPBOARD TEST(S) FAILED`);
+// ---- fast tab entry and techniques (src/utils/tabEditing.ts)
+{
+  const empty = (preset: string): PitchedTrack => {
+    const t = createTrack({ name: 'G', instrumentType: 'electric-guitar', color: '#ff8a1f', tuningPreset: preset, fxPreset: 'Clean' }) as PitchedTrack;
+    return { ...t, beats: [] };
+  };
+  const eighth: PendingRhythm = { duration: 8, dotted: false, tuplet: false };
+  const frets = (t: PitchedTrack, bar: number, pos: number) =>
+    (getBeatAt(t, bar, pos)?.notes ?? []).map((n) => `${n.stringIndex}:${n.fret}`).join(' ');
+
+  const std = empty('6-Str Standard E');
+  const p5 = stampPowerChord(std, { barIndex: 0, position: 0, stringIndex: 6 }, eighth, 3, false);
+  check(!!p5 && frets(p5, 0, 0) === '5:5 6:3', `power chord on G (6th string, fret 3) in E standard: ${p5 && frets(p5, 0, 0)}`);
+  const p8 = stampPowerChord(std, { barIndex: 0, position: 0, stringIndex: 6 }, eighth, 3, true);
+  check(!!p8 && frets(p8, 0, 0) === '4:5 5:5 6:3', `power chord + octave: ${p8 && frets(p8, 0, 0)}`);
+  const onB = stampPowerChord(std, { barIndex: 0, position: 0, stringIndex: 3 }, eighth, 2, true);
+  check(!!onB && frets(onB, 0, 0) === '1:5 2:5 3:2', `across the G–B major third the fifth moves up a fret: ${onB && frets(onB, 0, 0)}`);
+  const dropD = empty(findTuningPreset('6-Str Drop D') ? '6-Str Drop D' : '6-Str Standard E');
+  const pd = stampPowerChord(dropD, { barIndex: 0, position: 0, stringIndex: 6 }, eighth, 0, true);
+  check(!!pd && frets(pd, 0, 0) === '4:0 5:0 6:0', `drop D gives the one-finger shape: ${pd && frets(pd, 0, 0)}`);
+  check(stampPowerChord(std, { barIndex: 0, position: 0, stringIndex: 1 }, eighth, 3, false) === null, 'no power chord from the highest string');
+  check(stampPowerChord(std, { barIndex: 0, position: 0, stringIndex: 6 }, eighth, 24, false) === null, 'no power chord when the fifth is off the fretboard');
+
+  const one = writeFret(std, { barIndex: 0, position: 0, stringIndex: 6 }, 0, eighth);
+  const pm = toggleNoteFlag(one, { barIndex: 0, position: 0, stringIndex: 6 }, 'palmMute');
+  const r1 = repeatPreviousBeat(pm, { barIndex: 0, position: 1, stringIndex: 6 });
+  check(!!r1 && frets(r1, 0, 1) === '6:0' && getBeatAt(r1, 0, 1)?.notes[0].palmMute === true, 'repeat copies the previous beat with its palm mute');
+  check(repeatPreviousBeat(std, { barIndex: 0, position: 0, stringIndex: 6 }) === null, 'nothing to repeat at the very start');
+  let chug = pm;
+  let cur = { barIndex: 0, position: 1, stringIndex: 6 };
+  const song = createDemoSong();
+  for (let i = 0; i < 9; i++) {
+    const next = repeatPreviousBeat(chug, cur);
+    if (!next) break;
+    chug = next;
+    cur = moveCursorHorizontal(chug, song.bars.slice(0, 2), cur, 1);
+  }
+  check(chug.beats.filter((b) => b.barIndex === 0).length === 8 && chug.beats.filter((b) => b.barIndex === 1).length === 2, `repeat + advance fills 4/4 with eighths and carries into the next bar (${chug.beats.length} beats)`);
+
+  const at = { barIndex: 0, position: 0, stringIndex: 6 };
+  const sizes: unknown[] = [];
+  let t = one;
+  for (let i = 0; i < 5; i++) {
+    t = toggleNoteFlag(t, at, 'bend');
+    sizes.push(getBeatAt(t, 0, 0)?.notes[0].bend);
+  }
+  check(sizes.join(',') === 'half,full,oneHalf,pre,false', `B cycles the bend sizes: ${sizes.join(',')}`);
+  const ph = toggleNoteFlag(toggleNoteFlag(one, at, 'harmonic'), at, 'pinchHarmonic');
+  const n = getBeatAt(ph, 0, 0)?.notes[0];
+  check(!!n && n.pinchHarmonic === true && n.harmonic === false, 'a pinch harmonic replaces a natural harmonic');
+  const off = toggleNoteFlag(toggleNoteFlag(one, at, 'vibrato'), at, 'vibrato');
+  check(!('vibrato' in (getBeatAt(off, 0, 0)?.notes[0] ?? {})), 'turning a technique off removes it from the note');
+}
+
+console.log(failures === 0 ? 'ALL SONG OPERATION TESTS PASSED' : `${failures} SONG OPERATION TEST(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

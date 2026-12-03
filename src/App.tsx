@@ -33,9 +33,10 @@ import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
 import { Lcd, Transport } from './components/studio/Transport';
+import { TuningEditor } from './components/studio/TuningEditor';
 import { trackSubtitle } from './components/studio/trackInfo';
 import { IconButton, MenuButton, cx, type MenuEntry } from './components/ui';
-import { tuningPresetsFor } from './constants/presets';
+import { CUSTOM_TUNING_OPTION, tuningPresetsFor } from './constants/presets';
 import { createDemoSong } from './data/demoSong';
 import { useCustomDrumKits } from './hooks/useCustomDrumKits';
 import { useCoarsePointer, useIsMobile, useMediaQuery } from './hooks/useMediaQuery';
@@ -72,6 +73,7 @@ import { exportSongToMidi } from './utils/midiExport';
 import {
   addBarAfter,
   applyFxPreset,
+  applyCustomTuning,
   applyTuning,
   clearBars,
   copyBars,
@@ -93,7 +95,9 @@ import {
   insertBeatAfter,
   moveCursorHorizontal,
   moveCursorVertical,
+  repeatPreviousBeat,
   setBeatDuration,
+  stampPowerChord,
   toggleBeatDotted,
   toggleBeatTriplet,
   toggleNoteFlag,
@@ -109,6 +113,7 @@ const DIGIT_WINDOW_MS = 600;
 const AUTOSAVE_DEBOUNCE_MS = 800;
 const ARRANGE_HEIGHT_KEY = 'riffforge_arrangement_height';
 const ZOOM_KEY = 'riffforge_arrangement_zoom';
+const AUTO_ADVANCE_KEY = 'riffforge_auto_advance';
 
 type View = 'home' | 'studio';
 /** Phone tabs (bottom navigation). */
@@ -241,6 +246,14 @@ export default function App() {
   const [pendingDigits, setPendingDigits] = useState('');
   const digitBuffer = useRef<{ value: string; time: number; key: string } | null>(null);
   const digitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** Move the cursor one beat on after each fret, chord stamp or repeat (persisted per device). */
+  const [autoAdvance, setAutoAdvance] = useState(() => readNumber(AUTO_ADVANCE_KEY, 0) === 1);
+  const autoAdvanceRef = useRef(autoAdvance);
+  autoAdvanceRef.current = autoAdvance;
+  useEffect(() => writeNumber(AUTO_ADVANCE_KEY, autoAdvance ? 1 : 0), [autoAdvance]);
+  const [tuningEditorOpen, setTuningEditorOpen] = useState(false);
+  /** Last fret written: the root for a power chord stamped on an empty string. */
+  const lastFret = useRef(0);
 
   const activeTrack: Track = song.tracks.find((t) => t.id === activeTrackId) ?? song.tracks[0];
   const pitchedTrack: PitchedTrack | null = isPitchedTrack(activeTrack) ? activeTrack : null;
@@ -423,15 +436,28 @@ export default function App() {
     if (digitTimer.current) clearTimeout(digitTimer.current);
   }, []);
 
+  /** Writes a fret at the cursor and returns the track as it is after the write (for auto-advance). */
   const writeFretAt = useCallback(
-    (fret: number, coalesceKey?: string) => {
-      if (!pitchedTrack) return;
+    (fret: number, coalesceKey?: string): PitchedTrack | null => {
+      if (!pitchedTrack) return null;
       updatePitched((t) => writeFret(t, cursor, fret, pending), coalesceKey);
       audition(cursor.stringIndex, fret);
+      lastFret.current = fret;
+      return writeFret(pitchedTrack, cursor, fret, pending);
     },
     [pitchedTrack, updatePitched, cursor, pending, audition],
   );
 
+  /** Moves the cursor one beat on from `from`, measured on `track` as it is after the edit. */
+  const advanceCursor = useCallback((track: PitchedTrack, from: TabCursor) => {
+    setCursor(moveCursorHorizontal(track, latestSong.current.bars, from, 1));
+  }, []);
+
+  /**
+   * Digit entry. Two digits within 600 ms on the same spot make one fret (1 then 2 = 12). With auto-advance, a fret
+   * that can't start a two-digit fret (0, 3–9) or a completed two-digit fret moves on at once; a 1 or 2 waits out
+   * the 600 ms window first, so typing 12 never splits into 1 and 2.
+   */
   const handleDigit = useCallback(
     (digit: number) => {
       const key = `${activeTrack.id}:${cursor.barIndex}:${cursor.position}:${cursor.stringIndex}`;
@@ -441,20 +467,42 @@ export default function App() {
         const combined = Number(`${buf.value}${digit}`);
         if (combined <= 24) {
           clearDigitBuffer();
-          writeFretAt(combined, `digit-${key}`);
+          const after = writeFretAt(combined, `digit-${key}`);
+          if (autoAdvance && after) advanceCursor(after, cursor);
           return;
         }
+      }
+      const after = writeFretAt(digit, `digit-${key}`);
+      if (autoAdvance && (digit === 0 || digit >= 3)) {
+        clearDigitBuffer();
+        if (after) advanceCursor(after, cursor);
+        return;
       }
       digitBuffer.current = { value: String(digit), time: now, key };
       setPendingDigits(String(digit));
       if (digitTimer.current) clearTimeout(digitTimer.current);
+      const from = cursor;
+      const trackId = activeTrack.id;
       digitTimer.current = setTimeout(() => {
+        const pendingKey = digitBuffer.current?.key;
         digitBuffer.current = null;
         setPendingDigits('');
+        if (!autoAdvanceRef.current || pendingKey !== key) return;
+        const track = latestSong.current.tracks.find((t) => t.id === trackId);
+        if (track && isPitchedTrack(track)) advanceCursor(track, from);
       }, DIGIT_WINDOW_MS);
-      writeFretAt(digit, `digit-${key}`);
     },
-    [activeTrack.id, cursor, clearDigitBuffer, writeFretAt],
+    [activeTrack.id, cursor, clearDigitBuffer, writeFretAt, autoAdvance, advanceCursor],
+  );
+
+  /** Keypad fret: one tap is one fret, so auto-advance moves on straight away. */
+  const tapFret = useCallback(
+    (fret: number) => {
+      clearDigitBuffer();
+      const after = writeFretAt(fret);
+      if (autoAdvance && after) advanceCursor(after, cursor);
+    },
+    [clearDigitBuffer, writeFretAt, autoAdvance, advanceCursor, cursor],
   );
 
   const move = useCallback(
@@ -493,6 +541,46 @@ export default function App() {
   }, [cursorBeat, updatePitched, cursor]);
 
   const toggleFlag = useCallback((flag: NoteFlag) => updatePitched((t) => toggleNoteFlag(t, cursor, flag)), [updatePitched, cursor]);
+
+  /** Tuning picker: a preset applies at once; "Custom…" opens the per-string editor. */
+  const changeTuning = useCallback(
+    (name: string) => {
+      if (name === CUSTOM_TUNING_OPTION) setTuningEditorOpen(true);
+      else updatePitched((t) => applyTuning(t, name));
+    },
+    [updatePitched],
+  );
+
+  /** P / O: power chord (root + fifth, optionally + octave) from the note under the cursor or the last fret. */
+  const stampChord = useCallback(
+    (octave: boolean) => {
+      if (!pitchedTrack) return;
+      clearDigitBuffer();
+      const root = cursorNote?.fret ?? lastFret.current;
+      const after = stampPowerChord(pitchedTrack, cursor, pending, root, octave);
+      if (!after) {
+        notify(cursor.stringIndex < 2 ? 'Power chord: pick a lower string for the root' : 'Power chord: the fifth would be off the fretboard', 'error');
+        return;
+      }
+      updatePitched((t) => stampPowerChord(t, cursor, pending, root, octave) ?? t);
+      audition(cursor.stringIndex, root);
+      if (autoAdvance) advanceCursor(after, cursor);
+    },
+    [pitchedTrack, clearDigitBuffer, cursorNote, cursor, pending, notify, updatePitched, audition, autoAdvance, advanceCursor],
+  );
+
+  /** /: repeat the previous beat at the cursor and move on (the quick way to write a chug). */
+  const repeatBeat = useCallback(() => {
+    if (!pitchedTrack) return;
+    clearDigitBuffer();
+    const after = repeatPreviousBeat(pitchedTrack, cursor);
+    if (!after) {
+      notify('Nothing to repeat: there is no beat before the cursor', 'error');
+      return;
+    }
+    updatePitched((t) => repeatPreviousBeat(t, cursor) ?? t);
+    advanceCursor(after, cursor);
+  }, [pitchedTrack, clearDigitBuffer, cursor, notify, updatePitched, advanceCursor]);
   const toggleRestAction = useCallback(() => updatePitched((t) => toggleRest(t, cursor, pending)), [updatePitched, cursor, pending]);
 
   const insertBeat = useCallback(() => {
@@ -759,7 +847,8 @@ export default function App() {
         toggleDotted();
         break;
       case 't':
-        toggleTriplet();
+        if (e.shiftKey) toggleFlag('tap');
+        else toggleTriplet();
         break;
       case 'r':
         toggleRestAction();
@@ -777,10 +866,31 @@ export default function App() {
         toggleFlag('slide');
         break;
       case 'n':
-        toggleFlag('harmonic');
+        toggleFlag(e.shiftKey ? 'pinchHarmonic' : 'harmonic');
         break;
       case 'l':
-        toggleFlag('tied');
+        toggleFlag(e.shiftKey ? 'letRing' : 'tied');
+        break;
+      case 'x':
+        toggleFlag('dead');
+        break;
+      case 'v':
+        toggleFlag('vibrato');
+        break;
+      case 'q':
+        toggleFlag('tremolo');
+        break;
+      case 'p':
+        e.preventDefault();
+        stampChord(false);
+        break;
+      case 'o':
+        e.preventDefault();
+        stampChord(true);
+        break;
+      case '/':
+        e.preventDefault();
+        repeatBeat();
         break;
       case 'Insert':
       case 'Enter':
@@ -1083,7 +1193,7 @@ export default function App() {
           beat={cursorBeat}
           pendingDigits={pendingDigits}
           tuningOptions={tuningOptions}
-          onTuningChange={(name) => updatePitched((t) => applyTuning(t, name))}
+          onTuningChange={changeTuning}
           onSelectString={(s) => {
             setCursor({ ...cursor, stringIndex: s });
             const n = cursorBeat?.notes.find((x) => x.stringIndex === s);
@@ -1092,6 +1202,8 @@ export default function App() {
           barMenu={barMenu('md')}
           keypadOpen={keypadOpen}
           onToggleKeypad={() => setKeypadOpen((o) => !o)}
+          autoAdvance={autoAdvance}
+          onToggleAutoAdvance={() => setAutoAdvance((a) => !a)}
           inline={short}
         />
       ) : (
@@ -1100,12 +1212,16 @@ export default function App() {
           rhythm={rhythm}
           note={cursorNote}
           tuningOptions={tuningOptions}
-          onTuningChange={(name) => updatePitched((t) => applyTuning(t, name))}
+          onTuningChange={changeTuning}
           status={cursorStatus(pitchedTrack, cursor, cursorBeat, pendingDigits)}
           keypadOpen={keypadOpen}
           onToggleKeypad={() => setKeypadOpen((o) => !o)}
           onShowShortcuts={() => setShortcutsOpen(true)}
           barMenu={barMenu('sm')}
+          autoAdvance={autoAdvance}
+          onToggleAutoAdvance={() => setAutoAdvance((a) => !a)}
+          onPowerChord={stampChord}
+          onRepeat={repeatBeat}
           onDuration={setDuration}
           onDotted={toggleDotted}
           onTriplet={toggleTriplet}
@@ -1123,10 +1239,9 @@ export default function App() {
           rhythm={rhythm}
           note={cursorNote}
           currentFret={cursorNote?.fret ?? null}
-          onFret={(f) => {
-            clearDigitBuffer();
-            writeFretAt(f);
-          }}
+          onFret={tapFret}
+          onPowerChord={stampChord}
+          onRepeat={repeatBeat}
           onMove={move}
           onDuration={setDuration}
           onDotted={toggleDotted}
@@ -1207,6 +1322,14 @@ export default function App() {
           onKitDeleted={kitDeleted}
           onAudition={auditionKitPiece}
           notify={notify}
+        />
+      )}
+      {pitchedTrack && (
+        <TuningEditor
+          open={tuningEditorOpen}
+          track={pitchedTrack}
+          onClose={() => setTuningEditorOpen(false)}
+          onApply={(pitches) => updatePitched((t) => applyCustomTuning(t, pitches))}
         />
       )}
       <AddTrackModal open={addOpen} existingCount={song.tracks.length} onCancel={() => setAddOpen(false)} onCreate={createNewTrack} />

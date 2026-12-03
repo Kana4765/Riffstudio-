@@ -34,6 +34,28 @@ export interface Bar {
   tempoOverride?: number;
 }
 
+/** Bend sizes: ½ step, full step, 1½ steps, or a pre-bend (struck already bent a full step, held). */
+export type BendType = 'half' | 'full' | 'oneHalf' | 'pre';
+export const BEND_TYPES: readonly BendType[] = ['half', 'full', 'oneHalf', 'pre'];
+/** Semitones each bend reaches. */
+export const BEND_SEMITONES: Record<BendType, number> = { half: 1, full: 2, oneHalf: 3, pre: 2 };
+export const BEND_LABELS: Record<BendType, string> = { half: '½', full: 'Full', oneHalf: '1½', pre: 'Pre' };
+
+/**
+ * A note's bend size. Projects (and bar clipboards) saved before bend sizes existed stored `bend: true`, which was
+ * always a full step, so `true` reads as 'full'.
+ */
+export function bendTypeOf(v: unknown): BendType | false {
+  if (v === true) return 'full';
+  return typeof v === 'string' && (BEND_TYPES as readonly string[]).includes(v) ? (v as BendType) : false;
+}
+
+/** Next size when cycling with B: off → ½ → Full → 1½ → Pre → off. */
+export function nextBend(v: unknown): BendType | false {
+  const order: (BendType | false)[] = [false, 'half', 'full', 'oneHalf', 'pre'];
+  return order[(order.indexOf(bendTypeOf(v)) + 1) % order.length];
+}
+
 export interface TabNote {
   /** 1-based; 1 = highest string. */
   stringIndex: number;
@@ -42,14 +64,26 @@ export interface TabNote {
   palmMute: boolean;
   /** Hammer-on / pull-off from this note into the next note on the same string. */
   hammerOn: boolean;
-  /** Full-step (2 semitone) bend. */
-  bend: boolean;
+  /** Bend size, or false. (Projects saved before bend sizes stored `true`; they load as 'full'.) */
+  bend: BendType | false;
   /** Legato slide from this note into the next note on the same string. */
   slide: boolean;
   /** Natural harmonic. */
   harmonic: boolean;
   /** Tied from the previous note on the same string: sustains instead of re-picking. */
   tied?: boolean;
+  /** Dead (muted, "x") note: percussive, no pitch. */
+  dead?: boolean;
+  /** Pinch harmonic (P.H.). */
+  pinchHarmonic?: boolean;
+  /** Vibrato (~). */
+  vibrato?: boolean;
+  /** Let ring (L.R.): keeps sounding past its written value. */
+  letRing?: boolean;
+  /** Tapped (T): sounded by the picking hand on the fretboard. Guitar Pro stores it per beat. */
+  tap?: boolean;
+  /** Tremolo picking in sixteenths across the note's value. Guitar Pro stores it per beat. */
+  tremolo?: boolean;
 }
 
 export interface TabBeat {

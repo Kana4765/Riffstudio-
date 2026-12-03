@@ -252,6 +252,7 @@ export function ColorDialog({ open, trackName, value, onClose, onSelect }: Color
 
 // ------------------------------------------------------------------------------------------------ shortcuts
 
+/** Key combos per action; '|' separates alternatives (shown as "/"). */
 const SHORTCUTS: [string, string[]][] = [
   ['Play / pause', ['Space']],
   ['Go to start', ['Home']],
@@ -261,16 +262,22 @@ const SHORTCUTS: [string, string[]][] = [
   ['Redo', ['Ctrl', 'Y']],
   ['Save project file', ['Ctrl', 'S']],
   ['Select several bars', ['Shift', 'click']],
-  ['Copy bars (all tracks) / this track only', ['Ctrl', 'C', '/', 'Ctrl', 'Shift', 'C']],
-  ['Paste over the selection / insert before it', ['Ctrl', 'V', '/', 'Ctrl', 'Shift', 'V']],
+  ['Copy bars (all tracks) / this track only', ['Ctrl', 'C', '|', 'Ctrl', 'Shift', 'C']],
+  ['Paste over the selection / insert before it', ['Ctrl', 'V', '|', 'Ctrl', 'Shift', 'V']],
   ['Duplicate the selected bars', ['Ctrl', 'D']],
   ['Move cursor', ['←', '→', '↑', '↓']],
   ['Enter fret (two digits for 10–24)', ['0', '…', '9']],
+  ['Power chord / with octave', ['P', '|', 'O']],
+  ['Repeat previous beat', ['/']],
   ['Longer / shorter note', ['+', '−']],
   ['Dotted / triplet', ['.', 'T']],
   ['Rest', ['R']],
-  ['Palm mute · hammer-on · bend', ['M', 'H', 'B']],
-  ['Slide · harmonic · tie', ['S', 'N', 'L']],
+  ['Palm mute · dead note · hammer-on', ['M', 'X', 'H']],
+  ['Bend (again: ½ · Full · 1½ · Pre · off)', ['B']],
+  ['Slide · vibrato · tremolo picking', ['S', 'V', 'Q']],
+  ['Harmonic / pinch harmonic', ['N', '|', 'Shift', 'N']],
+  ['Tie / let ring', ['L', '|', 'Shift', 'L']],
+  ['Tapping', ['Shift', 'T']],
   ['Insert beat', ['Enter']],
   ['Delete note / beat', ['Del']],
   ['Show this list', ['?']],
@@ -284,7 +291,7 @@ export function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () 
           <div key={name} className="contents">
             <dt className="text-mist-300">{name}</dt>
             <dd className="flex items-center justify-end gap-1">
-              {keys.map((k, i) => (k === '/' ? <span key={i} className="px-0.5 text-mist-500">/</span> : <Kbd key={i}>{k}</Kbd>))}
+              {keys.map((k, i) => (k === '|' ? <span key={i} className="px-0.5 text-mist-500">/</span> : <Kbd key={i}>{k}</Kbd>))}
             </dd>
           </div>
         ))}

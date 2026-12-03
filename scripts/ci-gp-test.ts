@@ -7,9 +7,9 @@
  */
 import * as alphaTab from '@coderline/alphatab';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
-import { createDemoSong } from '../src/data/demoSong';
+import { buildBeats, createDemoSong } from '../src/data/demoSong';
 import { TEMPLATES, createBlankProject, createTemplate } from '../src/data/templates';
-import { isDrumTrack, isPitchedTrack, type Song } from '../src/types/song';
+import { bendTypeOf, isDrumTrack, isPitchedTrack, type Song } from '../src/types/song';
 import { generateAlphaTex } from '../src/utils/alphaTexGenerator';
 import { describeImport, exportGuitarPro, importGuitarPro, looksLikeJsonProject, unrollRepeats } from '../src/utils/guitarPro';
 import { normalizeSong } from '../src/utils/songOps';
@@ -42,7 +42,8 @@ function timeline(song: Song): string[] {
         for (const n of [...lb.beat.notes].sort((a, b) => a.stringIndex - b.stringIndex)) {
           out.push(
             `t${ti} b${bar.index} +${lb.startTick} len${lb.ticks} s${n.stringIndex} f${n.fret}` +
-              `${n.palmMute ? ' pm' : ''}${n.hammerOn ? ' h' : ''}${n.bend ? ' b' : ''}${n.slide ? ' sl' : ''}${n.harmonic ? ' nh' : ''}${n.tied ? ' tie' : ''}`,
+              `${n.palmMute ? ' pm' : ''}${n.hammerOn ? ' h' : ''}${bendTypeOf(n.bend) ? ` b-${bendTypeOf(n.bend)}` : ''}${n.slide ? ' sl' : ''}${n.harmonic ? ' nh' : ''}${n.tied ? ' tie' : ''}` +
+              `${n.dead ? ' x' : ''}${n.pinchHarmonic ? ' ph' : ''}${n.vibrato ? ' v' : ''}${n.letRing ? ' lr' : ''}${n.tap ? ' tt' : ''}${n.tremolo ? ' tp' : ''}`,
           );
         }
       }
@@ -71,6 +72,54 @@ const songs: [string, Song][] = [
   }
   tied.bars[2] = { ...tied.bars[2], tempoOverride: 160 };
   songs.push(['demo + tie + tempo change', tied]);
+}
+// Metal articulations: dead notes, pinch harmonics, vibrato, every bend size, pre-bend, let ring, tapping, tremolo.
+const metal = createBlankProject({ title: 'Metal articulations', bpm: 150, numerator: 4, denominator: 4 });
+{
+  const g = metal.tracks.find(isPitchedTrack);
+  if (g) {
+    g.beats = buildBeats([
+      [
+        { d: 8, notes: [[6, 0, { dead: true }]] },
+        { d: 8, notes: [[6, 0, { palmMute: true }]] },
+        { d: 8, notes: [[3, 7, { pinchHarmonic: true, vibrato: true }]] },
+        { d: 8, notes: [[3, 9, { bend: 'half' }]] },
+        { d: 8, notes: [[3, 9, { bend: 'full', vibrato: true }]] },
+        { d: 8, notes: [[3, 9, { bend: 'oneHalf' }]] },
+        { d: 8, notes: [[2, 12, { bend: 'pre' }]] },
+        { d: 8, notes: [[1, 12, { letRing: true }]] },
+      ],
+      [
+        { d: 8, notes: [[1, 15, { tap: true }]] },
+        { d: 8, notes: [[1, 12, { tap: true }]] },
+        { d: 4, notes: [[5, 5, { tremolo: true }]] },
+        { d: 4, notes: [[5, 7, { tremolo: true, palmMute: true }]] },
+        { d: 4, notes: [[6, 0, { dead: true }], [5, 2, { dead: true }]] },
+      ],
+    ]);
+  }
+  songs.push(['metal articulations', metal]);
+  // The alphaTex we render must parse into the same effects in alphaTab's model.
+  if (g) {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(generateAlphaTex(metal, g).tex, new alphaTab.Settings());
+    const beats = score.tracks[0].staves[0].bars.slice(0, 2).flatMap((b) => b.voices[0].beats);
+    const n = (i: number) => beats[i].notes[0];
+    check(n(0).isDead, 'alphaTex: dead note (x)');
+    check(n(2).harmonicType === alphaTab.model.HarmonicType.Pinch && n(2).vibrato !== alphaTab.model.VibratoType.None, 'alphaTex: pinch harmonic + vibrato');
+    check(n(3).maxBendPoint?.value === 2 && n(4).maxBendPoint?.value === 4 && n(5).maxBendPoint?.value === 6, 'alphaTex: ½, full and 1½ bends');
+    check(n(6).bendType === alphaTab.model.BendType.Prebend, `alphaTex: pre-bend (type ${n(6).bendType})`);
+    check(n(7).isLetRing, 'alphaTex: let ring');
+    check(beats[8].tap && beats[9].tap, 'alphaTex: tapping');
+    check(beats[10].isTremolo && beats[11].isTremolo, 'alphaTex: tremolo picking');
+  }
+}
+// Projects saved before bend sizes stored `bend: true`: they load as a full-step bend.
+{
+  const legacy = JSON.parse(JSON.stringify(createDemoSong()));
+  for (const t of legacy.tracks) for (const b of t.beats ?? []) for (const nn of b.notes) if (nn.bend) nn.bend = true;
+  const loaded = normalizeSong(legacy);
+  const bends = loaded.tracks.flatMap((t) => (isPitchedTrack(t) ? t.beats.flatMap((b) => b.notes.map((x) => x.bend)) : [])).filter(Boolean);
+  check(bends.length > 0 && bends.every((b) => b === 'full'), `legacy bend: true loads as 'full' (${bends.length} bends)`);
 }
 for (const [name, song] of songs) {
   const bytes = exportGuitarPro(song);

@@ -1,11 +1,13 @@
 import * as alphaTab from '@coderline/alphatab';
-import { CUSTOM_PRESET, TRACK_COLORS, TUNING_PRESETS, createFxChain, type FxPresetName } from '../constants/presets';
+import { CUSTOM_PRESET, TRACK_COLORS, createFxChain, findTuningPreset, tuningName, type FxPresetName } from '../constants/presets';
 import {
   DRUM_NOTES,
   MAX_NUMERATOR,
+  bendTypeOf,
   clampBpm,
   isDrumTrack,
   type Bar,
+  type BendType,
   type DrumHit,
   type DrumMidiNote,
   type DrumTrack,
@@ -192,7 +194,7 @@ function fxPresetFor(type: PitchedInstrumentType, program: number): FxPresetName
 }
 
 function tuningPresetName(tuning: number[]): string {
-  return TUNING_PRESETS.find((p) => p.pitches.length === tuning.length && p.pitches.every((v, i) => v === tuning[i]))?.name ?? CUSTOM_PRESET;
+  return tuningName(tuning);
 }
 
 /** A keyboard-style range for non-fretted tracks (piano, strings...): 8 "strings" a fourth apart, E1–E6. */
@@ -272,16 +274,23 @@ function importPitchedTrack(at: alphaTab.model.Track, order: number[], index: nu
               c.notesDropped += 1;
               continue;
             }
+            const pinch = n.harmonicType === alphaTab.model.HarmonicType.Pinch;
             const note: TabNote = {
               stringIndex,
               fret: Math.max(0, Math.min(24, n.fret)),
-              palmMute: n.isPalmMute || beat.isPalmMute || n.isDead,
+              palmMute: n.isPalmMute || beat.isPalmMute,
               hammerOn: n.isHammerPullOrigin,
-              bend: n.hasBend,
+              bend: importBend(n),
               slide: n.slideOutType !== alphaTab.model.SlideOutType.None && n.slideOutType !== alphaTab.model.SlideOutType.PickSlideDown && n.slideOutType !== alphaTab.model.SlideOutType.PickSlideUp,
-              harmonic: n.harmonicType !== alphaTab.model.HarmonicType.None,
+              harmonic: n.harmonicType !== alphaTab.model.HarmonicType.None && !pinch,
             };
             if (n.isTieDestination) note.tied = true;
+            if (n.isDead) note.dead = true;
+            if (pinch) note.pinchHarmonic = true;
+            if (n.vibrato !== alphaTab.model.VibratoType.None || beat.vibrato !== alphaTab.model.VibratoType.None) note.vibrato = true;
+            if (n.isLetRing) note.letRing = true;
+            if (beat.tap) note.tap = true;
+            if (beat.isTremolo) note.tremolo = true;
             placed.push(note);
           }
         } else {
@@ -472,6 +481,31 @@ interface Piece {
   triplet: boolean;
 }
 
+/** Guitar Pro bend → bend size. Bend point values are quarter tones (4 = full step). */
+function importBend(n: alphaTab.model.Note): BendType | false {
+  if (!n.hasBend) return false;
+  const B = alphaTab.model.BendType;
+  if (n.bendType === B.Prebend || n.bendType === B.PrebendBend || n.bendType === B.PrebendRelease) return 'pre';
+  const peak = n.maxBendPoint?.value ?? 4;
+  return peak <= 2 ? 'half' : peak <= 5 ? 'full' : 'oneHalf';
+}
+
+/** Bend size → Guitar Pro bend curve (offsets 0–60, values in quarter tones). */
+function exportBend(note: alphaTab.model.Note, bend: BendType | false): void {
+  if (!bend) return;
+  if (bend === 'pre') {
+    note.bendType = alphaTab.model.BendType.Prebend;
+    note.addBendPoint(new alphaTab.model.BendPoint(0, 4));
+    note.addBendPoint(new alphaTab.model.BendPoint(60, 4));
+    return;
+  }
+  const value = bend === 'half' ? 2 : bend === 'full' ? 4 : 6;
+  note.bendType = alphaTab.model.BendType.Bend;
+  note.addBendPoint(new alphaTab.model.BendPoint(0, 0));
+  note.addBendPoint(new alphaTab.model.BendPoint(15, value));
+  note.addBendPoint(new alphaTab.model.BendPoint(60, value));
+}
+
 function newBeat(voice: alphaTab.model.Voice, p: Piece): alphaTab.model.Beat {
   const beat = new alphaTab.model.Beat();
   beat.duration = atDuration(p.duration);
@@ -499,7 +533,7 @@ function exportPitchedTrack(score: alphaTab.model.Score, song: Song, track: Pitc
   t.playbackInfo.isMute = track.muted;
   t.playbackInfo.isSolo = track.solo;
   const staff = new alphaTab.model.Staff();
-  staff.stringTuning = new alphaTab.model.Tuning(track.tuningPreset === CUSTOM_PRESET ? '' : track.tuningPreset, [...track.tuning], false);
+  staff.stringTuning = new alphaTab.model.Tuning(findTuningPreset(track.tuningPreset) ? track.tuningPreset : '', [...track.tuning], false);
   staff.showTablature = true;
   staff.showStandardNotation = true;
   t.addStaff(staff);
@@ -529,12 +563,16 @@ function exportPitchedTrack(score: alphaTab.model.Score, song: Song, track: Pitc
         if (n.harmonic) {
           note.harmonicType = alphaTab.model.HarmonicType.Natural;
           note.harmonicValue = n.fret;
+        } else if (n.pinchHarmonic) {
+          note.harmonicType = alphaTab.model.HarmonicType.Pinch;
+          note.harmonicValue = 12;
         }
-        if (n.bend) {
-          note.addBendPoint(new alphaTab.model.BendPoint(0, 0));
-          note.addBendPoint(new alphaTab.model.BendPoint(15, 4));
-          note.addBendPoint(new alphaTab.model.BendPoint(60, 4));
-        }
+        if (n.dead) note.isDead = true;
+        if (n.vibrato) note.vibrato = alphaTab.model.VibratoType.Slight;
+        if (n.letRing) note.isLetRing = true;
+        if (n.tap) beat.tap = true;
+        if (n.tremolo && !n.dead) beat.tremoloSpeed = alphaTab.model.Duration.Sixteenth;
+        exportBend(note, bendTypeOf(n.bend));
         beat.addNote(note);
       }
     });

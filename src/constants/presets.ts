@@ -12,12 +12,34 @@ export const TUNING_PRESETS: readonly TuningPreset[] = [
   { name: '6-Str Drop D', pitches: [64, 59, 55, 50, 45, 38], kind: 'guitar' },
   { name: '6-Str Drop C', pitches: [62, 57, 53, 48, 43, 36], kind: 'guitar' },
   { name: '6-Str Drop B', pitches: [61, 56, 52, 47, 42, 35], kind: 'guitar' },
+  // Extended-range drops on a 6-string: B standard with the low string dropped (A), then down from there.
+  { name: '6-Str Drop A', pitches: [59, 54, 50, 45, 40, 33], kind: 'guitar' },
+  { name: '6-Str Drop G#', pitches: [58, 53, 49, 44, 39, 32], kind: 'guitar' },
+  { name: '6-Str Drop F#', pitches: [56, 51, 47, 42, 37, 30], kind: 'guitar' },
   { name: '7-Str Standard B', pitches: [64, 59, 55, 50, 45, 40, 35], kind: 'guitar' },
   { name: '7-Str Drop A', pitches: [64, 59, 55, 50, 45, 40, 33], kind: 'guitar' },
+  { name: '7-Str Drop G#', pitches: [63, 58, 54, 49, 44, 39, 32], kind: 'guitar' },
+  { name: '7-Str Drop F#', pitches: [61, 56, 52, 47, 42, 37, 30], kind: 'guitar' },
+  { name: '8-Str Standard F#', pitches: [64, 59, 55, 50, 45, 40, 35, 30], kind: 'guitar' },
+  { name: '8-Str Drop E', pitches: [64, 59, 55, 50, 45, 40, 35, 28], kind: 'guitar' },
+  { name: '8-Str Drop D#', pitches: [63, 58, 54, 49, 44, 39, 34, 27], kind: 'guitar' },
   { name: '4-Str Bass Standard', pitches: [43, 38, 33, 28], kind: 'bass' },
   { name: '4-Str Bass Drop D', pitches: [43, 38, 33, 26], kind: 'bass' },
   { name: '5-Str Bass Standard', pitches: [43, 38, 33, 28, 23], kind: 'bass' },
+  { name: '5-Str Bass Drop A', pitches: [43, 38, 33, 28, 21], kind: 'bass' },
+  { name: '5-Str Bass Drop G', pitches: [43, 38, 33, 28, 19], kind: 'bass' },
 ];
+
+/** Value of the tuning picker's "Custom…" entry (opens the per-string editor). */
+export const CUSTOM_TUNING_OPTION = '__custom__';
+/** Lowest and highest open-string pitches the custom tuning editor allows (B0 … E5). */
+export const CUSTOM_TUNING_RANGE = { min: 23, max: 76 } as const;
+
+/** Name for a tuning: the matching preset's name, or "<n>-Str Custom". */
+export function tuningName(pitches: readonly number[]): string {
+  const preset = TUNING_PRESETS.find((p) => p.pitches.length === pitches.length && p.pitches.every((v, i) => v === pitches[i]));
+  return preset ? preset.name : `${pitches.length}-Str Custom`;
+}
 
 export function findTuningPreset(name: string): TuningPreset | undefined {
   return TUNING_PRESETS.find((p) => p.name === name);

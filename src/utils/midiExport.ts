@@ -1,4 +1,4 @@
-import { PPQ, isBuiltInKit, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
+import { BEND_SEMITONES, PPQ, bendTypeOf, isBuiltInKit, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
 import { barStartTicks, beatTicks, getBarTempo, harmonicPitch, layoutBar, notePitch, tieExtensions } from './timing';
 
 /** GS drum-kit programs: 0 Standard, 16 Power, 25 TR-808, 32 Jazz. */
@@ -79,16 +79,26 @@ function trackHeaderEvents(track: Track, channel: number): MidiEvent[] {
     { tick: 0, order: 1, data: [0xb0 | channel, 10, pan14(track.pan)] },
   ];
   if (!isDrumTrack(track)) {
-    // Pitch-bend sensitivity = 2 semitones (RPN 0,0) so full-step bends map to the bend range.
+    // Pitch-bend sensitivity = 3 semitones (RPN 0,0) so ½, full and 1½-step bends all fit the bend range.
     events.push(
       { tick: 0, order: 1, data: [0xb0 | channel, 101, 0] },
       { tick: 0, order: 1, data: [0xb0 | channel, 100, 0] },
-      { tick: 0, order: 1, data: [0xb0 | channel, 6, 2] },
+      { tick: 0, order: 1, data: [0xb0 | channel, 6, BEND_RANGE] },
       { tick: 0, order: 1, data: [0xb0 | channel, 38, 0] },
       { tick: 0, order: 2, data: [0xc0 | channel, gmProgram(track)] },
     );
   }
   return events;
+}
+
+/** Pitch-bend range written to every pitched channel (semitones). */
+const BEND_RANGE = 3;
+/** Tremolo picking: sixteenths. */
+const TREMOLO_TICKS = PPQ / 4;
+
+/** 14-bit pitch-bend value for an upward bend of `semis` semitones. */
+function bendValue(semis: number): number {
+  return 8192 + (8191 * Math.min(BEND_RANGE, semis)) / BEND_RANGE;
 }
 
 function pitchBendEvent(tick: number, channel: number, value14: number): MidiEvent {
@@ -106,25 +116,54 @@ function pitchedTrackEvents(song: Song, track: PitchedTrack, channel: number): M
       if (!lb.fits || lb.beat.isRest) continue;
       const start = starts[barIdx] + lb.startTick;
       const length = beatTicks(lb.beat);
-      const hasBend = lb.beat.notes.some((n) => n.bend);
+      // One pitch-bend curve per beat (MIDI bends the whole channel): the largest bend in the beat wins.
+      const bends = lb.beat.notes.map((n) => bendTypeOf(n.bend)).filter((b) => b !== false);
+      const bend = bends.includes('pre') ? 'pre' : bends.sort((a, b) => BEND_SEMITONES[b] - BEND_SEMITONES[a])[0];
+      const vibrato = lb.beat.notes.some((n) => n.vibrato && !n.dead);
       for (const note of lb.beat.notes) {
         if (note.stringIndex < 1 || note.stringIndex > track.tuning.length || note.tied) continue;
         const held = length + (ties.get(`${lb.beat.id}:${note.stringIndex}`) ?? 0);
-        const pitch = Math.round(note.harmonic ? harmonicPitch(track, note) : notePitch(track, note));
+        let pitch = Math.round(note.harmonic ? harmonicPitch(track, note) : notePitch(track, note));
+        if (note.pinchHarmonic && !note.harmonic) pitch += 19;
         if (pitch < 0 || pitch > 127) continue;
-        const velocity = note.palmMute ? 84 : note.hammerOn ? 76 : 104;
-        // Palm mutes are short and percussive; everything else rings for ~95% of the value.
-        const gate = note.palmMute ? Math.min(held, PPQ / 4) : Math.max(1, Math.round(held * 0.95));
+        const legato = note.hammerOn || note.tap === true;
+        const velocity = note.dead ? 70 : note.palmMute ? 84 : legato ? 76 : 104;
+        // Dead notes and palm mutes are short and percussive; let-ring sustains a whole note longer; everything
+        // else rings for ~95% of the value.
+        const gate = note.dead
+          ? Math.min(held, PPQ / 16)
+          : note.palmMute
+            ? Math.min(held, PPQ / 4)
+            : note.letRing
+              ? held + PPQ * 4
+              : Math.max(1, Math.round(held * 0.95));
+        if (note.tremolo && !note.dead) {
+          for (let at = 0, k = 0; at < held; at += TREMOLO_TICKS, k++) {
+            const len = Math.min(TREMOLO_TICKS, held - at);
+            events.push({ tick: start + at, order: 4, data: [0x90 | channel, pitch, k % 2 === 0 ? 100 : 88] });
+            events.push({ tick: start + at + Math.max(1, Math.round(len * 0.9)), order: 2, data: [0x80 | channel, pitch, 0] });
+          }
+          continue;
+        }
         events.push({ tick: start, order: 4, data: [0x90 | channel, pitch, velocity] });
         events.push({ tick: start + gate, order: 2, data: [0x80 | channel, pitch, 0] });
       }
-      if (hasBend) {
+      if (bend === 'pre') {
+        events.push(pitchBendEvent(start, channel, bendValue(BEND_SEMITONES.pre)));
+        events.push(pitchBendEvent(start + length, channel, 8192));
+      } else if (bend) {
         const rise = Math.max(1, Math.round(length * 0.35));
         const steps = 8;
+        const top = bendValue(BEND_SEMITONES[bend]) - 8192;
         for (let s = 0; s <= steps; s++) {
-          events.push(pitchBendEvent(start + Math.round((rise * s) / steps), channel, 8192 + (8191 * s) / steps));
+          events.push(pitchBendEvent(start + Math.round((rise * s) / steps), channel, 8192 + (top * s) / steps));
         }
         events.push(pitchBendEvent(start + length, channel, 8192));
+      }
+      if (vibrato) {
+        // Modulation wheel for vibrato, as GM and most DAW instruments read it.
+        events.push({ tick: start, order: 1, data: [0xb0 | channel, 1, 64] });
+        events.push({ tick: start + length, order: 1, data: [0xb0 | channel, 1, 0] });
       }
     }
   });

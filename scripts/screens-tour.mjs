@@ -2,6 +2,7 @@
 export default ({ waitTab }) => {
   const id = (page, testId) => page.getByTestId(testId).first().click({ timeout: 5000 });
   const esc = (page) => page.keyboard.press('Escape');
+  const customTuning = (page) => page.locator('select[aria-label="Tuning"]').first().selectOption('__custom__', { timeout: 5000 });
   const openBand = async (page) => {
     await id(page, 'template-full-band');
     await page.waitForTimeout(600);
@@ -20,7 +21,11 @@ export default ({ waitTab }) => {
         await id(page, 'tab-edit');
         await waitTab(page);
       }],
-      ['sound', async (page) => id(page, 'tab-sound')],
+      ['tuning-editor', customTuning],
+      ['sound', async (page) => {
+        await esc(page);
+        await id(page, 'tab-sound');
+      }],
       ['mixer', async (page) => id(page, 'tab-mixer')],
       ['more-menu', async (page) => id(page, 'more-menu')],
       ['tempo', async (page) => {
@@ -113,7 +118,9 @@ export default ({ waitTab }) => {
         await id(page, 'toggle-tracks');
       }],
       ['editor-keypad', async (page) => id(page, 'toggle-keypad')],
+      ['tuning-editor', customTuning],
       ['home-with-recent', async (page) => {
+        await esc(page);
         await id(page, 'toggle-keypad');
         await id(page, 'toggle-tracks');
         await id(page, 'nav-projects');

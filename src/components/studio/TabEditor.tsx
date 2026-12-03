@@ -1,6 +1,7 @@
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CornerDownLeft, Delete, Grid3x3, Keyboard } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronsRight, ChevronUp, CopyPlus, CornerDownLeft, Delete, Grid3x3, Keyboard } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { DURATIONS, type Duration, type PitchedTrack, type TabBeat, type TabNote } from '../../types/song';
+import { CUSTOM_TUNING_OPTION } from '../../constants/presets';
+import { BEND_LABELS, DURATIONS, bendTypeOf, type Duration, type PitchedTrack, type TabBeat, type TabNote } from '../../types/song';
 import type { NoteFlag, TabCursor } from '../../utils/tabEditing';
 import { DURATION_LABELS, midiToNoteName } from '../../utils/timing';
 import { IconButton, Segmented, ToolButton, ToolGroup, cx, selectClass } from '../ui';
@@ -12,14 +13,38 @@ export interface EditorRhythmState {
   isRest: boolean;
 }
 
-export const TECHNIQUES: { flag: NoteFlag; label: string; name: string; key: string }[] = [
+export interface Technique {
+  flag: NoteFlag;
+  label: string;
+  name: string;
+  key: string;
+}
+
+/** Picking-hand techniques, then pitch / sustain techniques. Two groups in the toolbar, one block on the keypad. */
+export const PICKING_TECHNIQUES: readonly Technique[] = [
   { flag: 'palmMute', label: 'PM', name: 'Palm mute', key: 'M' },
+  { flag: 'dead', label: 'X', name: 'Dead note', key: 'X' },
   { flag: 'hammerOn', label: 'H/P', name: 'Hammer-on / pull-off', key: 'H' },
-  { flag: 'bend', label: 'Bend', name: 'Bend', key: 'B' },
   { flag: 'slide', label: 'Slide', name: 'Slide', key: 'S' },
+  { flag: 'tap', label: 'Tap', name: 'Tapping', key: 'Shift+T' },
+  { flag: 'tremolo', label: 'Trem', name: 'Tremolo picking', key: 'Q' },
+];
+export const PITCH_TECHNIQUES: readonly Technique[] = [
+  { flag: 'bend', label: 'Bend', name: 'Bend (press again: ½, Full, 1½, Pre, off)', key: 'B' },
+  { flag: 'vibrato', label: 'Vib', name: 'Vibrato', key: 'V' },
   { flag: 'harmonic', label: 'Harm', name: 'Natural harmonic', key: 'N' },
+  { flag: 'pinchHarmonic', label: 'P.H.', name: 'Pinch harmonic', key: 'Shift+N' },
+  { flag: 'letRing', label: 'L.R.', name: 'Let ring', key: 'Shift+L' },
   { flag: 'tied', label: 'Tie', name: 'Tie to previous note', key: 'L' },
 ];
+export const TECHNIQUES: readonly Technique[] = [...PICKING_TECHNIQUES, ...PITCH_TECHNIQUES];
+
+/** Button text: the bend shows its size once set ("Bend ½"). */
+export function techniqueLabel(t: Technique, note: TabNote | undefined): string {
+  if (t.flag !== 'bend') return t.label;
+  const bend = note ? bendTypeOf(note.bend) : false;
+  return bend ? `Bend ${BEND_LABELS[bend]}` : 'Bend';
+}
 
 const DURATION_NAMES: Record<Duration, string> = {
   1: 'Whole note',
@@ -38,7 +63,18 @@ export interface EditorActions {
   onRest: () => void;
   onInsert: () => void;
   onDelete: () => void;
+  /** Power chord on the cursor; `octave` adds the root an octave up. */
+  onPowerChord: (octave: boolean) => void;
+  /** Repeat the previous beat at the cursor and move on. */
+  onRepeat: () => void;
 }
+
+/** Fast-entry tools shared by the toolbar and the keypad. */
+export const ENTRY_TOOLS = {
+  power: { label: 'P5', name: 'Power chord: root + fifth', key: 'P' },
+  octave: { label: 'P8', name: 'Power chord + octave', key: 'O' },
+  repeat: { name: 'Repeat previous beat', key: '/' },
+} as const;
 
 function stringName(track: PitchedTrack, stringIndex: number): string {
   const pitch = track.tuning[stringIndex - 1];
@@ -62,6 +98,8 @@ interface ToolbarProps extends EditorActions {
   onToggleKeypad: () => void;
   onShowShortcuts: () => void;
   barMenu: ReactNode;
+  autoAdvance: boolean;
+  onToggleAutoAdvance: () => void;
 }
 
 /** Desktop editing toolbar (Guitar Pro / Cubase style): grouped segment bars for rhythm, techniques and edits. */
@@ -82,6 +120,7 @@ export function TabToolbar(p: ToolbarProps) {
               {t}
             </option>
           ))}
+          <option value={CUSTOM_TUNING_OPTION}>Custom…</option>
         </select>
         <Segmented
           ariaLabel="Note value"
@@ -101,10 +140,31 @@ export function TabToolbar(p: ToolbarProps) {
             Rest
           </ToolButton>
         </ToolGroup>
-        <ToolGroup label="Techniques">
-          {TECHNIQUES.map((t) => (
+        <ToolGroup label="Entry">
+          <ToolButton onClick={() => p.onPowerChord(false)} title={`${ENTRY_TOOLS.power.name} (${ENTRY_TOOLS.power.key})`} testId="power-chord">
+            {ENTRY_TOOLS.power.label}
+          </ToolButton>
+          <ToolButton onClick={() => p.onPowerChord(true)} title={`${ENTRY_TOOLS.octave.name} (${ENTRY_TOOLS.octave.key})`} testId="power-octave">
+            {ENTRY_TOOLS.octave.label}
+          </ToolButton>
+          <ToolButton onClick={p.onRepeat} title={`${ENTRY_TOOLS.repeat.name} (${ENTRY_TOOLS.repeat.key})`} ariaLabel={ENTRY_TOOLS.repeat.name} testId="repeat-beat">
+            <CopyPlus size={15} />
+          </ToolButton>
+          <ToolButton active={p.autoAdvance} onClick={p.onToggleAutoAdvance} title="Auto-advance: move to the next beat after each fret or chord" testId="auto-advance">
+            <ChevronsRight size={15} /> Auto
+          </ToolButton>
+        </ToolGroup>
+        <ToolGroup label="Picking techniques">
+          {PICKING_TECHNIQUES.map((t) => (
             <ToolButton key={t.flag} active={Boolean(p.note?.[t.flag])} onClick={() => p.onFlag(t.flag)} title={`${t.name} (${t.key})`} disabled={!p.note}>
               {t.label}
+            </ToolButton>
+          ))}
+        </ToolGroup>
+        <ToolGroup label="Pitch techniques">
+          {PITCH_TECHNIQUES.map((t) => (
+            <ToolButton key={t.flag} active={Boolean(p.note?.[t.flag])} onClick={() => p.onFlag(t.flag)} title={`${t.name} (${t.key})`} disabled={!p.note}>
+              {techniqueLabel(t, p.note)}
             </ToolButton>
           ))}
         </ToolGroup>
@@ -149,6 +209,8 @@ interface StringStripProps {
   barMenu: ReactNode;
   keypadOpen: boolean;
   onToggleKeypad: () => void;
+  autoAdvance: boolean;
+  onToggleAutoAdvance: () => void;
   /** One row (phones in landscape). */
   inline?: boolean;
 }
@@ -165,6 +227,8 @@ export function StringStrip({
   barMenu,
   keypadOpen,
   onToggleKeypad,
+  autoAdvance,
+  onToggleAutoAdvance,
   inline,
 }: StringStripProps) {
   const byString = new Map<number, TabNote>((beat?.notes ?? []).map((n) => [n.stringIndex, n]));
@@ -188,8 +252,10 @@ export function StringStrip({
               {t}
             </option>
           ))}
+          <option value={CUSTOM_TUNING_OPTION}>Custom…</option>
         </select>
         {barMenu}
+        <IconButton icon={ChevronsRight} label="Auto-advance" active={autoAdvance} size="md" onClick={onToggleAutoAdvance} testId="auto-advance" />
         <IconButton icon={Grid3x3} label={keypadOpen ? 'Hide keypad' : 'Show keypad'} active={keypadOpen} size="md" onClick={onToggleKeypad} testId="toggle-keypad" />
       </div>
       <div className="no-scrollbar flex min-w-0 flex-1 gap-1 overflow-x-auto" role="radiogroup" aria-label="String">
@@ -296,11 +362,18 @@ export function NoteKeypad(p: KeypadProps) {
   const navKeys = (
     <>
       {navKey('Previous beat', () => p.onMove('left'), <ChevronLeft size={19} />)}
-      {navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />, p.shortScreen ? '@max-[879px]:hidden' : undefined)}
-      {navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />, p.shortScreen ? '@max-[879px]:hidden' : undefined)}
+      {navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />, p.shortScreen ? '@max-[989px]:hidden' : undefined)}
+      {navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />, p.shortScreen ? '@max-[989px]:hidden' : undefined)}
       {navKey('Next beat', () => p.onMove('right'), <ChevronRight size={19} />)}
       {navKey('Insert beat', p.onInsert, <CornerDownLeft size={18} />)}
       {navKey('Delete', p.onDelete, <Delete size={18} />, 'text-danger-400')}
+      <button type="button" title={ENTRY_TOOLS.power.name} onClick={() => p.onPowerChord(false)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold')}>
+        {ENTRY_TOOLS.power.label}
+      </button>
+      <button type="button" title={ENTRY_TOOLS.octave.name} onClick={() => p.onPowerChord(true)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold')}>
+        {ENTRY_TOOLS.octave.label}
+      </button>
+      {navKey(ENTRY_TOOLS.repeat.name, p.onRepeat, <CopyPlus size={18} />)}
     </>
   );
 
@@ -331,14 +404,14 @@ export function NoteKeypad(p: KeypadProps) {
   );
   const techniqueKeys = TECHNIQUES.map((t) => (
     <span key={t.flag} className="contents">
-      {toggle(t.label, Boolean(p.note?.[t.flag]), () => p.onFlag(t.flag), t.name, !p.note)}
+      {toggle(t.flag === 'bend' ? techniqueLabel(t, p.note).replace('Bend ', 'B ') : t.label, Boolean(p.note?.[t.flag]), () => p.onFlag(t.flag), t.name, !p.note)}
     </span>
   ));
 
   // Four groups that wrap by the space they have (container queries, so a tablet pane and a phone behave alike).
   // Each group's basis is its 40 px-per-key minimum (keys 3 px apart), so no key ever gets smaller:
-  // ≥ 870 px (or ≥ 776 px on landscape phones) → two rows: frets + cursor | rhythm + technique;
-  // narrower landscape and tablet panes → three rows; portrait phones → the fret pad as 2 × 7, one row per group.
+  // ≥ 990 px → two rows: frets + cursor/entry | rhythm + techniques; landscape phones → three rows;
+  // portrait phones → the fret pad as 2 × 7, cursor/entry and rhythm one row each, techniques 2 × 6.
   return (
     <div className={cx('@container shrink-0 border-t border-line bg-ink-900 px-2 pt-2 pb-2', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
       <div className="mx-auto flex max-w-5xl flex-wrap gap-x-2 gap-y-1.5">
@@ -348,17 +421,19 @@ export function NoteKeypad(p: KeypadProps) {
         <div
           className={cx(
             'grid grow gap-[3px]',
-            p.shortScreen ? 'basis-[169px] grid-cols-4 @min-[880px]:basis-[255px] @min-[880px]:grid-cols-6' : 'basis-[255px] grid-cols-6',
+            p.shortScreen
+              ? 'basis-[255px] grid-cols-5 @min-[384px]:basis-[298px] @min-[384px]:grid-cols-7 @min-[990px]:basis-[384px] @min-[990px]:grid-cols-9'
+              : 'basis-[255px] grid-cols-5 @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9',
           )}
           role="group"
-          aria-label="Cursor"
+          aria-label="Cursor and entry"
         >
           {navKeys}
         </div>
         <div className="grid grow basis-[255px] grid-cols-5 gap-[3px] @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9" role="group" aria-label="Rhythm">
           {rhythmKeys}
         </div>
-        <div className="grid grow basis-[255px] grid-cols-6 gap-[3px]" role="group" aria-label="Technique">
+        <div className="grid grow basis-[255px] grid-cols-6 gap-[3px] @min-[513px]:basis-[513px] @min-[513px]:grid-cols-12" role="group" aria-label="Technique">
           {techniqueKeys}
         </div>
       </div>

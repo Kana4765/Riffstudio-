@@ -1,7 +1,7 @@
 import { createDemoSong } from '../data/demoSong';
 import { BUILT_IN_DRUM_KIT_IDS, DRUM_NOTES, PPQ, isDrumTrack, type BuiltInDrumKitId, type Song, type Track } from '../types/song';
 import { barTicks, getBarTempo } from '../utils/timing';
-import { MASTER_GAIN, MASTER_LIMITER, channelGain, compileBarEvents, createMasterBus, stringInstrument, type LimiterSettings } from './AudioEngine';
+import { MASTER_GAIN, MASTER_LIMITER, channelGain, compileBarEvents, createMasterBus, stringEventShape, stringInstrument, type LimiterSettings } from './AudioEngine';
 import { drumSampler, type DrumKitStatus } from './DrumSampler';
 import { ElectroKit } from './ElectroKit';
 import { GuitarFxChain } from './GuitarFxChain';
@@ -151,18 +151,13 @@ async function bounce(
       }
       const dest = inputs.get(ev.trackId);
       if (!dest || isDrumTrack(track)) continue;
-      const duration = ev.durationTicks * spt;
       strings.get(ev.stringKey)?.release(time);
-      const glide = ev.bend
-        ? { semitones: 2, start: time + duration * 0.08, end: time + duration * 0.4 }
-        : ev.slideSemis !== 0
-          ? { semitones: ev.slideSemis, start: time + duration * 0.45, end: time + duration * 0.92 }
-          : undefined;
-      const o = { time, duration: ev.palmMute ? Math.min(duration, 0.2) : duration, midi: ev.midi, velocity: ev.velocity, palmMute: ev.palmMute, glide };
+      const shape = stringEventShape(ev, time, ev.durationTicks * spt);
+      const o = { time, duration: shape.duration, midi: ev.midi, velocity: ev.velocity, palmMute: ev.palmMute, glide: shape.glide };
       const voice =
         track.instrumentType === 'synth'
           ? synth.playKeys(dest, o)
-          : synth.playString(dest, { ...o, hammerOn: ev.hammerOn, harmonic: ev.harmonic, instrument: stringInstrument(track) });
+          : synth.playString(dest, { ...o, hammerOn: ev.hammerOn, harmonic: ev.harmonic, vibrato: shape.vibrato, instrument: stringInstrument(track) });
       strings.set(ev.stringKey, voice);
     }
     barStart += barTicks(bar) * spt;

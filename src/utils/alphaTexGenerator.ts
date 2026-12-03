@@ -1,4 +1,4 @@
-import type { PitchedTrack, Song, TabBeat, TabNote } from '../types/song';
+import { bendTypeOf, type BendType, type PitchedTrack, type Song, type TabBeat, type TabNote } from '../types/song';
 import { beatTicks, getBarTempo, layoutBar, midiToNoteName } from './timing';
 
 export interface AlphaTexResult {
@@ -69,12 +69,23 @@ function escapeText(text: string): string {
   return text.replace(/[\\"]/g, "'").replace(/[\r\n]+/g, ' ').trim();
 }
 
-function beatEffects(dotted: boolean, triplet: boolean): string {
+function beatEffects(dotted: boolean, triplet: boolean, notes: readonly TabNote[] = []): string {
   const fx: string[] = [];
   if (dotted) fx.push('d');
   if (triplet) fx.push('tu 3');
+  // Tapping and tremolo picking are beat effects in alphaTab / Guitar Pro: any note carrying them marks the beat.
+  if (notes.some((n) => n.tap)) fx.push('tt');
+  if (notes.some((n) => n.tremolo && !n.dead)) fx.push('tp 16');
   return fx.length ? `{${fx.join(' ')}}` : '';
 }
+
+/** alphaTex bend: points in quarter tones; a pre-bend starts and stays a full step up. */
+const BEND_TEX: Record<BendType, string> = {
+  half: 'b (0 2)',
+  full: 'b (0 4)',
+  oneHalf: 'b (0 6)',
+  pre: 'b prebend (4 4)',
+};
 
 function restTex(piece: RestPiece): string {
   return `r.${piece.duration}${beatEffects(piece.dotted, piece.triplet)}`;
@@ -92,11 +103,16 @@ function noteTex(note: TabNote, ordered: TabBeat[], beatIndex: number): string {
   if (note.tied) return `-.${note.stringIndex}`;
   const fx: string[] = [];
   const legatoTarget = hasFollowingNoteOnString(ordered, beatIndex, note.stringIndex);
+  if (note.dead) fx.push('x');
   if (note.palmMute) fx.push('pm');
   if (note.hammerOn && legatoTarget) fx.push('h');
-  if (note.bend) fx.push('b (0 4)');
+  const bend = bendTypeOf(note.bend);
+  if (bend && !note.dead) fx.push(BEND_TEX[bend]);
   if (note.slide) fx.push(legatoTarget ? 'sl' : 'sod');
   if (note.harmonic) fx.push('nh');
+  else if (note.pinchHarmonic) fx.push('ph');
+  if (note.vibrato) fx.push('v');
+  if (note.letRing) fx.push('lr');
   return `${note.fret}.${note.stringIndex}${fx.length ? `{${fx.join(' ')}}` : ''}`;
 }
 
@@ -145,7 +161,7 @@ export function generateAlphaTex(song: Song, track: PitchedTrack): AlphaTexResul
       const beat = lb.beat;
       starts.push(lb.startTick);
       const notes = beat.isRest ? [] : sanitizedNotes(track, beat);
-      const effects = beatEffects(beat.dotted, beat.tuplet === 3);
+      const effects = beatEffects(beat.dotted, beat.tuplet === 3, notes);
       if (notes.length === 0) {
         parts.push(`r.${beat.duration}${effects}`);
       } else {
