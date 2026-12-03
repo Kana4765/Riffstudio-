@@ -175,7 +175,8 @@ interface SegmentedProps<T extends string | number> {
 /** Selected state shared by segment bars and tool buttons: amber wash with an amber "LED" edge at the bottom. */
 const SEG_ON = 'bg-brand-500/[0.14] text-brand-300 shadow-[inset_0_-2px_0_var(--color-brand-500)]';
 const SEG_OFF = 'text-mist-300 hover:bg-white/[0.05] hover:text-zinc-50 active:bg-white/[0.08]';
-const SEG_HEIGHTS: Record<ButtonSize, string> = { sm: 'h-7 text-xs', md: 'h-8 text-[13px]', lg: 'h-11 min-w-11 text-sm' };
+/** Height, padding and type per size; dense desktop toolbars (sm) use tighter padding so a full rhythm + technique toolbar fits one row at 1440px. */
+const SEG_HEIGHTS: Record<ButtonSize, string> = { sm: 'h-7 px-2 text-xs', md: 'h-8 px-2.5 text-[13px]', lg: 'h-11 min-w-11 px-2.5 text-sm' };
 
 /** Hardware-style segment bar: one recessed housing, 1px hairline dividers, amber for the selected segment. */
 export function Segmented<T extends string | number>({ value, options, onChange, ariaLabel, size = 'md', fullWidth, className }: SegmentedProps<T>) {
@@ -196,7 +197,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             title={o.title}
             onClick={() => onChange(o.value)}
             className={cx(
-              'flex items-center justify-center px-2.5 font-medium whitespace-nowrap tabular-nums transition-colors',
+              'flex items-center justify-center font-medium whitespace-nowrap tabular-nums transition-colors',
               SEG_HEIGHTS[size],
               fullWidth && 'flex-1',
               selected ? SEG_ON : SEG_OFF,
@@ -244,7 +245,7 @@ export function ToolButton({ onClick, children, active, title, ariaLabel, disabl
       onClick={onClick}
       data-testid={testId}
       className={cx(
-        'flex shrink-0 items-center justify-center gap-1 px-2.5 font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-35',
+        'flex shrink-0 items-center justify-center gap-1 font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-35',
         SEG_HEIGHTS[size],
         active ? SEG_ON : SEG_OFF,
         className,

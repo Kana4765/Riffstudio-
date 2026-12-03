@@ -112,7 +112,7 @@ export function TabToolbar(p: ToolbarProps) {
           title="Tuning of this track"
           value={p.tuningOptions.includes(p.track.tuningPreset) ? p.track.tuningPreset : 'custom'}
           onChange={(e) => p.onTuningChange(e.target.value)}
-          className={cx(selectClass, 'h-8 max-w-44')}
+          className={cx(selectClass, 'h-8 max-w-40')}
         >
           {!p.tuningOptions.includes(p.track.tuningPreset) && <option value="custom">{p.track.tuningPreset}</option>}
           {p.tuningOptions.map((t) => (
@@ -359,25 +359,29 @@ export function NoteKeypad(p: KeypadProps) {
       {icon}
     </button>
   );
-  const navKeys = (
+  const cursorKeys = (withVertical: boolean) => (
     <>
       {navKey('Previous beat', () => p.onMove('left'), <ChevronLeft size={19} />)}
-      {navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />, p.shortScreen ? '@max-[989px]:hidden' : undefined)}
-      {navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />, p.shortScreen ? '@max-[989px]:hidden' : undefined)}
+      {withVertical && navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />)}
+      {withVertical && navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />)}
       {navKey('Next beat', () => p.onMove('right'), <ChevronRight size={19} />)}
       {navKey('Insert beat', p.onInsert, <CornerDownLeft size={18} />)}
       {navKey('Delete', p.onDelete, <Delete size={18} />, 'text-danger-400')}
-      <button type="button" title={ENTRY_TOOLS.power.name} onClick={() => p.onPowerChord(false)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold')}>
+    </>
+  );
+  const entryKeys = (extra?: string) => (
+    <>
+      <button type="button" title={ENTRY_TOOLS.power.name} onClick={() => p.onPowerChord(false)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold', extra)}>
         {ENTRY_TOOLS.power.label}
       </button>
-      <button type="button" title={ENTRY_TOOLS.octave.name} onClick={() => p.onPowerChord(true)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold')}>
+      <button type="button" title={ENTRY_TOOLS.octave.name} onClick={() => p.onPowerChord(true)} className={cx(KEY, KEY_OFF, 'digits h-11 min-w-10 text-[13px] font-semibold', extra)}>
         {ENTRY_TOOLS.octave.label}
       </button>
-      {navKey(ENTRY_TOOLS.repeat.name, p.onRepeat, <CopyPlus size={18} />)}
+      {navKey(ENTRY_TOOLS.repeat.name, p.onRepeat, <CopyPlus size={18} />, extra)}
     </>
   );
 
-  const toggle = (label: ReactNode, active: boolean, onClick: () => void, title: string, disabled?: boolean, aria?: string) => (
+  const toggle = (label: ReactNode, active: boolean, onClick: () => void, title: string, disabled?: boolean, aria?: string, extra?: string) => (
     <button
       type="button"
       title={title}
@@ -385,7 +389,7 @@ export function NoteKeypad(p: KeypadProps) {
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={cx(KEY, 'h-10 min-w-10 px-1 text-[13px] font-semibold disabled:opacity-35', active ? KEY_ON : KEY_OFF)}
+      className={cx(KEY, 'h-10 min-w-10 px-1 text-[13px] font-semibold disabled:opacity-35', active ? KEY_ON : KEY_OFF, extra)}
     >
       {label}
     </button>
@@ -408,27 +412,48 @@ export function NoteKeypad(p: KeypadProps) {
     </span>
   ));
 
+  // Landscape phones: two rows. Frets + cursor on top; rhythm + a strip of entry and technique keys below. The strip
+  // scrolls sideways when it is narrower than its keys (string up/down give way: tap the strings in the strip above).
+  if (p.shortScreen) {
+    return (
+      <div className={cx('@container shrink-0 border-t border-line bg-ink-900 px-2 pt-1.5 pb-1.5', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
+        <div className="mx-auto flex max-w-5xl flex-wrap gap-x-2 gap-y-1">
+          <div className="grid grow basis-full grid-cols-7 gap-[3px] @min-[600px]:basis-[599px] @min-[600px]:grid-cols-14" role="group" aria-label="Fret">
+            {fretKeys}
+          </div>
+          <div className="grid grow basis-[169px] grid-cols-4 gap-[3px]" role="group" aria-label="Cursor">
+            {cursorKeys(false)}
+          </div>
+          <div className="grid grow basis-[255px] grid-cols-5 gap-[3px] @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9" role="group" aria-label="Rhythm">
+            {rhythmKeys}
+          </div>
+          <div className="touch-pan no-scrollbar flex min-w-0 grow basis-[200px] gap-[3px] overflow-x-auto overscroll-contain" role="group" aria-label="Technique">
+            {entryKeys('w-11 shrink-0 h-10')}
+            <span className="mx-0.5 w-px shrink-0 self-stretch bg-line" aria-hidden />
+            {TECHNIQUES.map((t) => (
+              <span key={t.flag} className="contents">
+                {toggle(t.flag === 'bend' ? techniqueLabel(t, p.note).replace('Bend ', 'B ') : t.label, Boolean(p.note?.[t.flag]), () => p.onFlag(t.flag), t.name, !p.note, undefined, 'w-11 shrink-0')}
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // Four groups that wrap by the space they have (container queries, so a tablet pane and a phone behave alike).
   // Each group's basis is its 40 px-per-key minimum (keys 3 px apart), so no key ever gets smaller:
-  // ≥ 990 px → two rows: frets + cursor/entry | rhythm + techniques; landscape phones → three rows;
-  // portrait phones → the fret pad as 2 × 7, cursor/entry and rhythm one row each, techniques 2 × 6.
+  // ≥ 990 px → two rows: frets + cursor/entry | rhythm + techniques; portrait phones → the fret pad as 2 × 7,
+  // cursor/entry and rhythm one row each, techniques 2 × 6.
   return (
     <div className={cx('@container shrink-0 border-t border-line bg-ink-900 px-2 pt-2 pb-2', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
       <div className="mx-auto flex max-w-5xl flex-wrap gap-x-2 gap-y-1.5">
         <div className="grid grow basis-full grid-cols-7 gap-[3px] @min-[600px]:basis-[599px] @min-[600px]:grid-cols-14" role="group" aria-label="Fret">
           {fretKeys}
         </div>
-        <div
-          className={cx(
-            'grid grow gap-[3px]',
-            p.shortScreen
-              ? 'basis-[255px] grid-cols-5 @min-[384px]:basis-[298px] @min-[384px]:grid-cols-7 @min-[990px]:basis-[384px] @min-[990px]:grid-cols-9'
-              : 'basis-[255px] grid-cols-5 @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9',
-          )}
-          role="group"
-          aria-label="Cursor and entry"
-        >
-          {navKeys}
+        <div className="grid grow basis-[255px] grid-cols-5 gap-[3px] @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9" role="group" aria-label="Cursor and entry">
+          {cursorKeys(true)}
+          {entryKeys()}
         </div>
         <div className="grid grow basis-[255px] grid-cols-5 gap-[3px] @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9" role="group" aria-label="Rhythm">
           {rhythmKeys}
