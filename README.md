@@ -5,6 +5,7 @@ Multi-track Guitar Pro-style tablature, overdrive/distortion and MIDI drum songw
 - **Notation:** alphaTab (tab + rhythm stems), compiled from the song model to alphaTex. alphaTab's own player is disabled; it only renders and reports clicks.
 - **Audio:** a native Web Audio engine using a 480-PPQ master clock. The scheduler wakes every 25 ms and schedules 100 ms ahead. Strings use Karplus-Strong synthesis, keys use a detuned saw + triangle, drums are procedural, and each pitched track has its own Overdrive → Distortion chain. Everything feeds a master limiter.
 - **Layout (DAW-style, after GarageBand / Cubase / BandLab):** a control bar with transport (go to start, play, stop, loop, metronome) and a position · tempo · time-signature display; a **Tracks** view (track headers with mute/solo and a menu, a bar ruler and colour regions previewing each bar, a playhead); and an editor area with **Editor** (tab or drum grid), **Sound** (pedalboard, or kit picker for drums) and **Mixer** (channel strips with pan knob and fader) tabs. On desktop the editor sits below the tracks (drag the divider, or hide the tracks for a bigger editor). On phones the four views are bottom tabs, with the transport above them; in landscape the transport moves into the top bar.
+- **Bars:** drag along the bar numbers (or Shift+click) to select several bars. The **Bar** menu copies them (all tracks, or only the selected track), pastes over the selection or inserts the copied bars before it, duplicates, clears the selected track, deletes, sets the time signature and loops the selection. The clipboard is kept on the device, so bars can be pasted into another project. Pasting a whole-song copy brings its time signatures; notes on strings the target track doesn't have are dropped.
 - **Files:** Save/Load `.json`, open Guitar Pro / MusicXML, export `.gp` and Format-1 `.mid` (Export menu on desktop, ⋯ menu on phones). Inside Tauri these use native dialogs; in a browser they use file input and download.
 - **Home page:** create an empty project (title, BPM, time signature) or start from one of four templates: Full Rock/Metal Band, Riff Sketchpad, Dual Guitar Harmony and Drum Groove Builder. You can also open a file or pick a recent project (with a thumbnail of its arrangement). The open project auto-saves to `localStorage` (`riffforge_recent_projects`) 0.8 s after each edit, and also when the app is hidden or closed.
 - **Tempo:** click the BPM in the display. 30–300 BPM; while you type nothing is applied, the value is checked and set on Enter or when you leave the field, and Esc puts the old tempo back. There are −5/−1/+1/+5 buttons, Tap Tempo averages your last 4 taps, and a practice-speed slider slows playback to 50 %.
@@ -82,6 +83,10 @@ Press **?** in the studio for this list.
 | C / K | Loop the selected bar / metronome |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+S | Save the project file |
+| Shift+click (or drag along the bar numbers) | Select several bars |
+| Ctrl+C / Ctrl+Shift+C | Copy the selected bars of all tracks / of the selected track only |
+| Ctrl+V / Ctrl+Shift+V | Paste over the selection / insert the copied bars before it |
+| Ctrl+D | Duplicate the selected bars |
 | ← → / ↑ ↓ | Move across beats / strings |
 | 0–9 | Write a fret. A second digit typed within 600 ms makes frets 10–24 |
 | + / - | Halve / double the duration |

@@ -651,7 +651,7 @@ export function MenuList({ items, onDone }: { items: readonly MenuEntry[]; onDon
               {item.checked ? <Check size={16} className="text-brand-400" /> : Icon ? <Icon size={16} /> : null}
             </span>
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
-            {item.hint && <span className="shrink-0 text-xs text-mist-500">{item.hint}</span>}
+            {item.hint && !isMobile && <span className="shrink-0 text-xs text-mist-500">{item.hint}</span>}
           </button>
         );
       })}
