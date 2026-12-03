@@ -267,7 +267,7 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     check(await hasTabText(page, '13'), 'insert + fret 13 writes the next note');
     // Rhythm and technique keys are on screen together: no mode switch.
     check(await page.getByRole('button', { name: '1/16', exact: true }).isVisible(), 'the rhythm keys are visible');
-    await page.getByRole('button', { name: 'PM' }).tap();
+    await page.getByRole('button', { name: 'PM', exact: true }).tap();
     check(await hasTabText(page, 'P.M.'), 'the PM key adds a palm mute');
     const keypad = await page.getByTestId('note-keypad').boundingBox();
     const keys = await page.getByTestId('note-keypad').locator('button').evaluateAll((els) =>

@@ -226,11 +226,11 @@ export function HomePage({ recent, currentSong, onContinue, onOpenSong, onOpenFi
       <header className="hi sticky top-0 z-10 border-b border-line bg-ink-900">
         <div className={cx('mx-auto flex max-w-6xl items-center gap-2.5 px-3 sm:px-6', isMobile ? 'h-14' : 'h-12')}>
           <LogoMark />
-          <div className="mr-auto flex min-w-0 items-baseline gap-2">
-            <h1 className="truncate text-sm font-semibold tracking-tight text-zinc-50">
+          <div className="mr-auto flex min-w-0 items-baseline gap-2.5">
+            <h1 className="shrink-0 text-sm font-semibold tracking-tight whitespace-nowrap text-zinc-50">
               RiffForge <span className="font-normal text-mist-400">Studio</span>
             </h1>
-            {!isMobile && <span className="micro text-mist-500">Offline · saved on this device</span>}
+            {!isMobile && <span className="micro truncate text-mist-500">Offline · saved on this device</span>}
           </div>
           <Button icon={FolderOpen} size={isMobile ? 'lg' : 'md'} onClick={onOpenFile} testId="open-file" title="Open a RiffForge .json project or a Guitar Pro / MusicXML file">
             {isMobile ? 'Open' : 'Open file…'}
@@ -238,7 +238,7 @@ export function HomePage({ recent, currentSong, onContinue, onOpenSong, onOpenFi
         </div>
       </header>
 
-      <div className="mx-auto grid max-w-6xl gap-4 px-3 pt-4 pb-10 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:grid-rows-[auto_1fr] lg:items-start">
+      <div className="mx-auto grid max-w-6xl gap-4 px-3 pt-4 pb-10 sm:px-6 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:grid-rows-[auto_1fr] lg:items-start">
         {currentSong && (
           <button
             type="button"

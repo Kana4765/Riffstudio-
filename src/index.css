@@ -79,8 +79,8 @@
 /* Digits that never jitter. */
 @utility digits {
   font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums slashed-zero;
-  font-feature-settings: 'tnum', 'zero';
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum';
 }
 
 html,

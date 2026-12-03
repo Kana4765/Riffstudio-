@@ -1119,6 +1119,7 @@ export default function App() {
       {keypadOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
+          shortScreen={short}
           rhythm={rhythm}
           note={cursorNote}
           currentFret={cursorNote?.fret ?? null}
@@ -1249,7 +1250,7 @@ export default function App() {
         <span className="truncate">{song.title || 'Untitled'}</span>
         <Pencil size={12} className="shrink-0 text-mist-500 opacity-0 transition-opacity group-hover:opacity-100" />
       </span>
-      <span className="micro text-mist-500">Saved on this device</span>
+      <span className="micro max-w-full truncate whitespace-nowrap text-mist-500">Saved on this device</span>
     </button>
   );
 

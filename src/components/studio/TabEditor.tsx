@@ -173,7 +173,7 @@ export function StringStrip({
       <div className="flex shrink-0 items-center gap-2">
         <span className="h-3.5 w-[3px] shrink-0" style={{ backgroundColor: track.color }} />
         <span className={cx('digits min-w-0 truncate text-[11px] text-mist-300', inline ? 'hidden' : 'flex-1')}>
-          BAR {cursor.barIndex + 1} · BEAT {cursor.position + 1}
+          BEAT {cursor.position + 1}
           {!beat && <span className="text-mist-500"> · NEW</span>}
         </span>
         <select
@@ -225,6 +225,11 @@ export function StringStrip({
 interface KeypadProps extends EditorActions {
   /** Pad the bottom for the Android navigation bar (only when the keypad is the bottom-most element). */
   safeBottom?: boolean;
+  /**
+   * Landscape phones: below 880 px the string up/down keys give way (the strings are tapped in the strip above), so
+   * frets and cursor still share one row and the keypad stays two rows high.
+   */
+  shortScreen?: boolean;
   rhythm: EditorRhythmState;
   note: TabNote | undefined;
   currentFret: number | null;
@@ -291,8 +296,8 @@ export function NoteKeypad(p: KeypadProps) {
   const navKeys = (
     <>
       {navKey('Previous beat', () => p.onMove('left'), <ChevronLeft size={19} />)}
-      {navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />)}
-      {navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />)}
+      {navKey('String up', () => p.onMove('up'), <ChevronUp size={19} />, p.shortScreen ? '@max-[879px]:hidden' : undefined)}
+      {navKey('String down', () => p.onMove('down'), <ChevronDown size={19} />, p.shortScreen ? '@max-[879px]:hidden' : undefined)}
       {navKey('Next beat', () => p.onMove('right'), <ChevronRight size={19} />)}
       {navKey('Insert beat', p.onInsert, <CornerDownLeft size={18} />)}
       {navKey('Delete', p.onDelete, <Delete size={18} />, 'text-danger-400')}
@@ -330,22 +335,30 @@ export function NoteKeypad(p: KeypadProps) {
     </span>
   ));
 
-  // Four groups that wrap by the space they have (container queries, so a tablet pane and a phone behave alike):
-  // ≥ 900 px → two rows (frets + cursor | rhythm + technique); landscape phones → three; portrait phones → the fret
-  // pad as 2 × 7 and one row per group. Each group's basis is its 40 px-per-key minimum, so no key gets smaller.
+  // Four groups that wrap by the space they have (container queries, so a tablet pane and a phone behave alike).
+  // Each group's basis is its 40 px-per-key minimum (keys 3 px apart), so no key ever gets smaller:
+  // ≥ 870 px (or ≥ 776 px on landscape phones) → two rows: frets + cursor | rhythm + technique;
+  // narrower landscape and tablet panes → three rows; portrait phones → the fret pad as 2 × 7, one row per group.
   return (
     <div className={cx('@container shrink-0 border-t border-line bg-ink-900 px-2 pt-2 pb-2', p.safeBottom && 'safe-bottom')} data-testid="note-keypad">
-      <div className="mx-auto flex max-w-5xl flex-wrap gap-x-2.5 gap-y-1.5">
-        <div className="grid grow basis-full grid-cols-7 gap-1 @min-[640px]:basis-[612px] @min-[640px]:grid-cols-14" role="group" aria-label="Fret">
+      <div className="mx-auto flex max-w-5xl flex-wrap gap-x-2 gap-y-1.5">
+        <div className="grid grow basis-full grid-cols-7 gap-[3px] @min-[600px]:basis-[599px] @min-[600px]:grid-cols-14" role="group" aria-label="Fret">
           {fretKeys}
         </div>
-        <div className="grid grow basis-[260px] grid-cols-6 gap-1" role="group" aria-label="Cursor">
+        <div
+          className={cx(
+            'grid grow gap-[3px]',
+            p.shortScreen ? 'basis-[169px] grid-cols-4 @min-[880px]:basis-[255px] @min-[880px]:grid-cols-6' : 'basis-[255px] grid-cols-6',
+          )}
+          role="group"
+          aria-label="Cursor"
+        >
           {navKeys}
         </div>
-        <div className="grid grow basis-[260px] grid-cols-5 gap-1 @min-[392px]:basis-[392px] @min-[392px]:grid-cols-9" role="group" aria-label="Rhythm">
+        <div className="grid grow basis-[255px] grid-cols-5 gap-[3px] @min-[384px]:basis-[384px] @min-[384px]:grid-cols-9" role="group" aria-label="Rhythm">
           {rhythmKeys}
         </div>
-        <div className="grid grow basis-[260px] grid-cols-6 gap-1" role="group" aria-label="Technique">
+        <div className="grid grow basis-[255px] grid-cols-6 gap-[3px]" role="group" aria-label="Technique">
           {techniqueKeys}
         </div>
       </div>

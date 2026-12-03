@@ -436,6 +436,23 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
   );
   const mute = ms('M', track.muted, () => onChange({ muted: !track.muted }), 'bg-brand-500 text-ink-950', 'Mute');
   const solo = ms('S', track.solo, () => onChange({ solo: !track.solo }), 'bg-go-500 text-ink-950', 'Solo');
+  const menu = (
+    <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
+      <MenuButton
+        label={`${track.name} options`}
+        icon={MoreHorizontal}
+        size="sm"
+        align="start"
+        items={[
+          { label: 'Rename…', icon: Pencil, onSelect: onRename },
+          { label: 'Colour…', icon: Palette, onSelect: onRecolor },
+          { label: 'Duplicate', icon: Copy, onSelect: onDuplicate },
+          { separator: true },
+          { label: 'Delete track', icon: Trash2, onSelect: onDelete, danger: true, disabled: onlyTrack },
+        ]}
+      />
+    </div>
+  );
   return (
     <div
       role="button"
@@ -466,9 +483,12 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
           {track.name}
         </div>
         {compact ? (
+          // Phones: the name gets the full width; mute, solo and the menu share the row below.
           <div className="flex items-center gap-1">
             {mute}
             {solo}
+            <span className="flex-1" />
+            {menu}
           </div>
         ) : (
           <div className="micro truncate text-mist-500">{trackTag(track)}</div>
@@ -480,21 +500,7 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
           {solo}
         </div>
       )}
-      <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>
-        <MenuButton
-          label={`${track.name} options`}
-          icon={MoreHorizontal}
-          size="sm"
-          align="start"
-          items={[
-            { label: 'Rename…', icon: Pencil, onSelect: onRename },
-            { label: 'Colour…', icon: Palette, onSelect: onRecolor },
-            { label: 'Duplicate', icon: Copy, onSelect: onDuplicate },
-            { separator: true },
-            { label: 'Delete track', icon: Trash2, onSelect: onDelete, danger: true, disabled: onlyTrack },
-          ]}
-        />
-      </div>
+      {!compact && menu}
     </div>
   );
 }

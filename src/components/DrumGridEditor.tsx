@@ -182,7 +182,7 @@ export function DrumGridEditor({
           {kitLabel}
           <ChevronDown size={14} className="text-mist-400" />
         </button>
-        <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
+        <span className={cx('h-5 w-px shrink-0 bg-line', touch && 'max-md:hidden')} aria-hidden />
         <div className="flex items-center gap-2">
           <span className="micro text-mist-500">Grid</span>
           <Segmented
@@ -193,7 +193,7 @@ export function DrumGridEditor({
             options={(Object.keys(GRID_TICKS) as GridResolution[]).map((r) => ({ value: r, label: r }))}
           />
         </div>
-        <span className="h-5 w-px shrink-0 bg-line" aria-hidden />
+        <span className={cx('h-5 w-px shrink-0 bg-line', touch && 'max-md:hidden')} aria-hidden />
         <label className="flex items-center gap-2" title="Velocity of new hits">
           <span className="micro text-mist-500">Vel</span>
           <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" aria-label="New hit velocity" />
