@@ -410,6 +410,9 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
   });
 
   await step('studio settings: theme and score ink', async () => {
+    await page.getByTestId('track-name-Rhythm Guitar L').click();
+    await page.getByTestId('lower-edit').click();
+    await waitTab(page);
     const ink = () => page.evaluate(() => [...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill).find(Boolean));
     const dark = await ink();
     await page.getByTestId('settings-menu').click();
