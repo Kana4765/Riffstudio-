@@ -4,7 +4,7 @@ ok    phone-03-tracks.png
 ok    phone-04-bar-menu.png
 ok    phone-05-bar-tempo.png
 ok    phone-06-section-panel.png
-FAIL  phone-07-ruler-sections.png: locator.click: Timeout 5000ms exceeded.
+ok    phone-07-ruler-sections.png
 ok    phone-08-sections-menu.png
 ok    phone-09-editor.png
 ok    phone-10-transpose.png
@@ -27,9 +27,9 @@ ok    desktop-02-studio.png
 ok    desktop-03-tempo.png
 ok    desktop-04-bar-tempo.png
 ok    desktop-05-section-panel.png
-FAIL  desktop-06-ruler-sections.png: locator.click: Timeout 5000ms exceeded.
-FAIL  desktop-07-tempo-ramp.png: locator.click: Timeout 5000ms exceeded.
-FAIL  desktop-08-tempo-ramped.png: locator.click: Timeout 5000ms exceeded.
+ok    desktop-06-ruler-sections.png
+ok    desktop-07-tempo-ramp.png
+ok    desktop-08-tempo-ramped.png
 ok    desktop-09-sections-menu.png
 ok    desktop-10-transpose.png
 ok    desktop-11-harmonize.png
@@ -57,9 +57,9 @@ ok    tablet-02-studio.png
 ok    tablet-03-tempo.png
 ok    tablet-04-bar-tempo.png
 ok    tablet-05-section-panel.png
-FAIL  tablet-06-ruler-sections.png: locator.click: Timeout 5000ms exceeded.
-FAIL  tablet-07-tempo-ramp.png: locator.click: Timeout 5000ms exceeded.
-FAIL  tablet-08-tempo-ramped.png: locator.click: Timeout 5000ms exceeded.
+ok    tablet-06-ruler-sections.png
+ok    tablet-07-tempo-ramp.png
+ok    tablet-08-tempo-ramped.png
 ok    tablet-09-sections-menu.png
 ok    tablet-10-transpose.png
 ok    tablet-11-harmonize.png
