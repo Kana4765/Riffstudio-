@@ -687,14 +687,23 @@ function exportDrumTrack(score: alphaTab.model.Score, song: Song, track: DrumTra
     articulation.set(articulationKey(note, choke), t.getOrRegisterPercussionArticulation(makeArticulation(note, choke)));
   }
 
-  song.bars.forEach((bar) => {
+  // Distinct loudness levels per bar, loudest first; each gets its own voice (up to 4, as in Guitar Pro).
+  const barLevels = song.bars.map((bar) => {
+    const length = barTicks(bar);
+    const levels = [...new Set(track.hits.filter((h) => h.barIndex === bar.index && h.tickOffset < length).map((h) => dynamicsFromVelocity(h.velocity)))];
+    return levels.sort((a, b) => b - a).slice(0, MAX_DRUM_VOICES);
+  });
+  // Every bar gets the same number of voices (alphaTab chains voice n of a bar to voice n of the next bar).
+  const voiceCount = Math.max(1, ...barLevels.map((l) => l.length));
+
+  song.bars.forEach((bar, barIdx) => {
     const b = new alphaTab.model.Bar();
     staff.addBar(b);
     const length = barTicks(bar);
     const hits = track.hits.filter((h) => h.barIndex === bar.index && h.tickOffset < length);
-    // Distinct loudness levels in this bar, loudest first; each gets its own voice (up to 4, as in Guitar Pro).
-    const levels = [...new Set(hits.map((h) => dynamicsFromVelocity(h.velocity)))].sort((a, b) => b - a);
-    const voiceLevels = levels.length ? levels.slice(0, MAX_DRUM_VOICES) : [dynamicsFromVelocity(100)];
+    const levels = barLevels[barIdx];
+    const voiceLevels = levels.length ? [...levels] : [dynamicsFromVelocity(100)];
+    while (voiceLevels.length < voiceCount) voiceLevels.push(voiceLevels[voiceLevels.length - 1]);
     const voiceFor = (level: number) =>
       voiceLevels.reduce((best, l, i) => (Math.abs(l - level) < Math.abs(voiceLevels[best] - level) ? i : best), 0);
     const perVoice = voiceLevels.map(() => new Map<number, DrumHit[]>());
