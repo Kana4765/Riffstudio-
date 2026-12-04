@@ -126,11 +126,12 @@ const metal = createBlankProject({ title: 'Metal articulations', bpm: 150, numer
   const d = s.tracks.find(isDrumTrack);
   if (d) {
     const grooved = stampGroove(d, s.bars, 2, 2, 'skank');
+    // The chokes come first so they win over a plain hit at the same spot.
     d.hits = [
-      ...grooved.hits,
       { id: 'ck1', barIndex: 0, tickOffset: 0, midiNote: 49, velocity: 120, choke: true },
       { id: 'ck2', barIndex: 1, tickOffset: 0, midiNote: 52, velocity: 120, choke: true },
       { id: 'ck3', barIndex: 1, tickOffset: 960, midiNote: 51, velocity: 100, choke: true },
+      ...grooved.hits,
     ].filter((h, i, all) => all.findIndex((x) => x.barIndex === h.barIndex && x.tickOffset === h.tickOffset && x.midiNote === h.midiNote) === i);
   }
   const src = s.tracks.find(isPitchedTrack);
