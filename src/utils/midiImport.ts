@@ -1,4 +1,4 @@
-import { INSTRUMENT_OPTIONS, TRACK_COLORS, TUNING_PRESETS, type TuningPreset } from '../constants/presets';
+import { DRUM_TRACK_COLOR, INSTRUMENT_OPTIONS, TRACK_COLORS, TUNING_PRESETS, type TuningPreset } from '../constants/presets';
 import {
   MAX_NUMERATOR,
   PPQ,
@@ -606,7 +606,7 @@ export function importMidi(bytes: Uint8Array, fileName: string): { song: Song; r
       report.drumNotesUnmapped += r.unmapped;
       report.chokes += r.chokes;
       report.snapped += r.snapped;
-      const base = createTrack({ instrumentType: 'drums', name: part.name, color: '#f43f5e', tuningPreset: '', fxPreset: 'Clean', kit: 'metal' }) as DrumTrack;
+      const base = createTrack({ instrumentType: 'drums', name: part.name, color: DRUM_TRACK_COLOR, tuningPreset: '', fxPreset: 'Clean', kit: 'metal' }) as DrumTrack;
       tracks.push({ ...base, hits: r.hits });
       continue;
     }

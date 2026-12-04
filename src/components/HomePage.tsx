@@ -1,4 +1,4 @@
-import { ArrowRight, ChevronRight, Copy, Download, Drum, FolderOpen, Guitar, Layers, MoreHorizontal, Music2, Plus, Trash2, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChevronRight, Copy, Download, Drum, FolderOpen, Guitar, Layers, MoreHorizontal, Music2, Plus, Settings2, Trash2, type LucideIcon } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { TEMPLATES, createBlankProject, createTemplate, type TemplateId } from '../data/templates';
 import { useIsMobile } from '../hooks/useMediaQuery';
@@ -6,6 +6,7 @@ import type { RecentProject } from '../services/recentProjects';
 import { isDrumTrack, type Song } from '../types/song';
 import { NewProjectDialog } from './studio/Dialogs';
 import { trackSubtitle } from './studio/trackInfo';
+import { ThemeSwitcher } from './ThemeSwitcher';
 import { Button, Dialog, MenuButton, cx } from './ui';
 
 interface HomePageProps {
@@ -66,7 +67,7 @@ function SongPreview({ song, className }: { song: Song; className?: string }) {
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={cx('block', className)} aria-hidden>
       {rows.map((r, i) => (
         <g key={r.id}>
-          <rect x={0} y={i * rowH + rowH * 0.22} width={100} height={rowH * 0.56} fill="#ffffff" fillOpacity={0.035} />
+          <rect x={0} y={i * rowH + rowH * 0.22} width={100} height={rowH * 0.56} className="fill-white" fillOpacity={0.04} />
           {[...r.filled].map((b) => (
             <rect key={b} x={(b / bars) * 100} y={i * rowH + rowH * 0.22} width={Math.max(0.8, 100 / bars - 0.5)} height={rowH * 0.56} fill={r.color} fillOpacity={0.7} />
           ))}
@@ -201,9 +202,9 @@ function LogoMark() {
   // Three strings and a fret marker: a tab staff in miniature.
   return (
     <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden className="shrink-0">
-      <rect x="0.5" y="0.5" width="21" height="21" rx="3" fill="#191b20" stroke="rgba(255,255,255,0.14)" />
-      <path d="M4 7.5h14M4 11h14M4 14.5h14" stroke="#9196a1" strokeWidth="1" />
-      <rect x="9" y="9" width="4" height="4" fill="#ff8a1f" />
+      <rect x="0.5" y="0.5" width="21" height="21" rx="3" className="fill-ink-850 stroke-line-strong" />
+      <path d="M4 7.5h14M4 11h14M4 14.5h14" className="stroke-mist-400" strokeWidth="1" />
+      <rect x="9" y="9" width="4" height="4" className="fill-brand-500" />
     </svg>
   );
 }
@@ -233,7 +234,19 @@ export function HomePage({ recent, currentSong, onContinue, onOpenSong, onOpenFi
             </h1>
             {!isMobile && <span className="micro truncate text-mist-500">Offline · saved on this device</span>}
           </div>
-          <Button icon={FolderOpen} size={isMobile ? 'lg' : 'md'} onClick={onOpenFile} testId="open-file" title="Open a RiffForge .json project or a Guitar Pro / MusicXML file">
+          {isMobile ? (
+            <MenuButton
+              label="Settings"
+              icon={Settings2}
+              size="lg"
+              testId="home-settings"
+              header={<ThemeSwitcher size="lg" fullWidth />}
+              items={[{ heading: 'Saved on this device, works offline' }]}
+            />
+          ) : (
+            <ThemeSwitcher size="sm" withLabel={false} />
+          )}
+          <Button icon={FolderOpen} size={isMobile ? 'lg' : 'md'} onClick={onOpenFile} testId="open-file" title="Open a RiffForge project, a Guitar Pro / MusicXML file or a MIDI file">
             {isMobile ? 'Open' : 'Open file…'}
           </Button>
         </div>

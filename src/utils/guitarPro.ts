@@ -1,5 +1,5 @@
 import * as alphaTab from '@coderline/alphatab';
-import { CUSTOM_PRESET, TRACK_COLORS, createFxChain, findTuningPreset, tuningName, type FxPresetName } from '../constants/presets';
+import { CUSTOM_PRESET, DRUM_TRACK_COLOR, TRACK_COLORS, createFxChain, findTuningPreset, tuningName, type FxPresetName } from '../constants/presets';
 import {
   BAR_NOTE_MAX,
   MAX_NUMERATOR,
@@ -364,7 +364,7 @@ function importDrumTrack(at: alphaTab.model.Track, order: number[], bars: Bar[],
   return {
     id: uid('trk'),
     name: at.name || 'Drums',
-    color: '#f43f5e',
+    color: DRUM_TRACK_COLOR,
     instrumentType: 'drums',
     kit: 'rock',
     volume: Math.max(0, Math.min(1, at.playbackInfo.volume / 16)),

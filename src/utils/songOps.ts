@@ -1,6 +1,8 @@
 import {
   CUSTOM_PRESET,
   CUSTOM_TUNING_RANGE,
+  LEGACY_TRACK_COLORS,
+  TRACK_COLORS,
   createFxChain,
   findTuningPreset,
   isFxPresetName,
@@ -245,6 +247,12 @@ function normalizeBar(v: unknown, index: number): Bar {
   return bar;
 }
 
+/** A valid #rrggbb track colour; colours of the old saturated palette become their matte console equivalents. */
+function trackColor(v: unknown): string {
+  const c = typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v) ? v.toLowerCase() : TRACK_COLORS[0];
+  return LEGACY_TRACK_COLORS[c] ?? c;
+}
+
 /** Trims and shortens a section name or bar note; empty text means none. */
 export function cleanLabel(v: unknown, max: number): string | undefined {
   if (typeof v !== 'string') return undefined;
@@ -347,7 +355,7 @@ function normalizeTrack(v: unknown, bars: Bar[], index: number): Track | null {
   const base = {
     id: str(v.id, uid('trk')),
     name: str(v.name, `Track ${index + 1}`),
-    color: /^#[0-9a-fA-F]{6}$/.test(str(v.color, '')) ? str(v.color, '#f97316') : '#f97316',
+    color: trackColor(v.color),
     volume: num(v.volume, 0.8, 0, 1),
     pan: num(v.pan, 0, -1, 1),
     muted: bool(v.muted),

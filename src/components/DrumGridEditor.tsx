@@ -298,7 +298,7 @@ export function DrumGridEditor({
                     onAudition(voice.note, velocity);
                   }}
                   className={cx(
-                    'flex shrink-0 items-center justify-center rounded-[3px] text-mist-500 hover:bg-white/[0.06] hover:text-zinc-50 active:bg-brand-500 active:text-ink-950',
+                    'flex shrink-0 items-center justify-center rounded-[3px] text-mist-500 hover:bg-white/[0.06] hover:text-zinc-50 active:bg-brand-500 active:text-on-brand',
                     touch ? 'h-10 w-8' : 'h-6 w-6',
                   )}
                 >
@@ -347,7 +347,7 @@ export function DrumGridEditor({
                               backgroundColor: track.color,
                               opacity: 0.25 + (hit.velocity / 127) * 0.75,
                               // Accents get a hairline white edge instead of a glow.
-                              boxShadow: hit.velocity > 110 ? 'inset 0 0 0 1px rgba(255,255,255,0.6)' : undefined,
+                              boxShadow: hit.velocity > 110 ? 'inset 0 0 0 1px var(--color-zinc-50)' : undefined,
                             }}
                             title={`${voice.name} · vel ${hit.velocity}${hit.choke ? ' · choked' : ''}${hits && hits.length > 1 ? ` · ${hits.length} hits` : ''}`}
                           />

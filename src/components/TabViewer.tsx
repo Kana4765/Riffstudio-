@@ -3,8 +3,24 @@ import { AlertTriangle, Loader2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { usePlayheadSelector, type PlayheadPosition } from '../state/playhead';
 import type { PitchedTrack, Song } from '../types/song';
+import { themeVar, useTheme } from '../theme';
 import { generateAlphaTex, type AlphaTexResult } from '../utils/alphaTexGenerator';
 import type { TabCursor } from '../utils/tabEditing';
+
+/** The score's ink from the active theme's --score-* properties (src/index.css). */
+function applyScoreColors(settings: alphaTab.Settings): void {
+  const c = (name: string, fallback: string, alpha = 255) => {
+    const hex = /^#[0-9a-f]{6}$/i.test(themeVar(name)) ? themeVar(name) : fallback;
+    return new alphaTab.model.Color(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), alpha);
+  };
+  const res = settings.display.resources;
+  res.staffLineColor = c('--score-staff', '#4a4f59');
+  res.barSeparatorColor = c('--score-bar', '#6e737d');
+  res.barNumberColor = c('--score-number', '#8c919b');
+  res.mainGlyphColor = c('--score-glyph', '#dcdfe4');
+  res.secondaryGlyphColor = c('--score-glyph', '#dcdfe4', 140);
+  res.scoreInfoColor = c('--score-info', '#8c919b');
+}
 
 interface TabViewerProps {
   song: Song;
@@ -57,6 +73,7 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
     return () => window.clearTimeout(t);
   }, [loading]);
 
+  const theme = useTheme();
   const tex = useMemo(() => generateAlphaTex(song, track), [song, track]);
   texRef.current = tex;
   trackRef.current = track;
@@ -87,16 +104,8 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
     settings.display.staveProfile = alphaTab.StaveProfile.Tab;
     settings.display.layoutMode = alphaTab.LayoutMode.Page;
     settings.display.scale = window.innerWidth < 640 ? 0.9 : 1;
-    // Dark theme matching the app, and no title block: song details live in the app chrome.
-    const c = (hex: string, alpha = 255) =>
-      new alphaTab.model.Color(parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), alpha);
-    const res = settings.display.resources;
-    res.staffLineColor = c('#454b57');
-    res.barSeparatorColor = c('#6b707c');
-    res.barNumberColor = c('#9196a1');
-    res.mainGlyphColor = c('#eceef1');
-    res.secondaryGlyphColor = c('#eceef1', 140);
-    res.scoreInfoColor = c('#9196a1');
+    // Colours of the active theme, and no title block: song details live in the app chrome.
+    applyScoreColors(settings);
     for (const el of [
       alphaTab.NotationElement.ScoreTitle,
       alphaTab.NotationElement.ScoreSubTitle,
@@ -131,6 +140,15 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
       api.destroy();
     };
   }, [selectFromBeat]);
+
+  // A theme switch repaints the score in the new theme's ink.
+  useEffect(() => {
+    const api = apiRef.current;
+    if (!api || !api.score) return;
+    applyScoreColors(api.settings);
+    api.updateSettings();
+    api.render();
+  }, [theme]);
 
   // Recompile + re-render whenever the song or active track changes.
   useEffect(() => {
@@ -229,7 +247,7 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   };
 
   return (
-    <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain bg-ink-950 px-2 py-3 sm:px-4" data-testid="tab-viewer">
+    <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain bg-well px-2 py-3 sm:px-4" data-testid="tab-viewer">
       {tex.overflowBars.length > 0 && (
         <div className="sticky top-0 z-20 mb-2 flex items-center gap-2 rounded-md bg-warn-500/15 px-3 py-2 text-xs text-warn-200 ring-1 ring-warn-500/40">
           <AlertTriangle size={14} />

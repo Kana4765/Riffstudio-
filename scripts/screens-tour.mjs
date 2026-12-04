@@ -7,6 +7,63 @@ export default ({ waitTab }) => {
     await id(page, 'template-full-band');
     await page.waitForTimeout(600);
   };
+  /** Phone: open a track in the editor through the Tracks tab. */
+  const phoneTrack = async (page, name, tab = 'tab-edit') => {
+    await esc(page);
+    await id(page, 'tab-tracks');
+    await id(page, `track-name-${name}`);
+    await id(page, tab);
+  };
+  /** The same set of screens in one theme on the phone (the More menu holds the theme switcher). */
+  const phoneThemed = (theme) => [
+    [`${theme}-more`, async (page) => {
+      await esc(page);
+      await id(page, 'more-menu');
+      await id(page, `theme-${theme}`);
+    }],
+    [`${theme}-tracks`, async (page) => {
+      await esc(page);
+      await id(page, 'tab-tracks');
+    }],
+    [`${theme}-editor`, async (page) => phoneTrack(page, 'Rhythm Guitar L')],
+    [`${theme}-drums`, async (page) => phoneTrack(page, 'Drums')],
+    [`${theme}-sound`, async (page) => phoneTrack(page, 'Rhythm Guitar L', 'tab-sound')],
+    [`${theme}-mixer`, async (page) => id(page, 'tab-mixer')],
+    [`${theme}-home`, async (page) => id(page, 'nav-projects')],
+    [`${theme}-studio`, async (page) => id(page, 'continue')],
+  ];
+  /** Desktop: the studio in one theme (switched from the Settings menu), then the Home screen. */
+  const desktopThemed = (theme) => [
+    [`${theme}-settings`, async (page) => {
+      await esc(page);
+      await id(page, 'settings-menu');
+      await id(page, `theme-${theme}`);
+    }],
+    [`${theme}-studio`, async (page) => {
+      await esc(page);
+      await id(page, 'track-name-Rhythm Guitar L');
+      await id(page, 'lower-edit');
+    }],
+    [`${theme}-drums`, async (page) => {
+      await id(page, 'track-name-Drums');
+      await id(page, 'lower-edit');
+    }],
+    [`${theme}-sound`, async (page) => {
+      await id(page, 'track-name-Rhythm Guitar L');
+      await id(page, 'lower-sound');
+    }],
+    [`${theme}-mixer`, async (page) => id(page, 'lower-mixer')],
+    [`${theme}-dialog`, async (page) => {
+      await id(page, 'bar-menu');
+      await id(page, 'bar-harmonize');
+    }],
+    [`${theme}-home`, async (page) => {
+      await esc(page);
+      await id(page, 'lower-edit');
+      await id(page, 'nav-projects');
+    }],
+    [`${theme}-back`, async (page) => id(page, 'continue')],
+  ];
   const rulerBar = (page, n, modifiers) => page.locator('[data-testid="ruler"] button[title^="Bar "]').nth(n - 1).click({ timeout: 5000, modifiers });
   const button = (page, name) => page.getByRole('button', { name, exact: true }).first().click({ timeout: 5000 });
   /** Four more bars (8 in all), section markers on bars 1, 3 and 5 plus a note on bar 3, through the bar menu. */
@@ -99,6 +156,14 @@ export default ({ waitTab }) => {
         await esc(page);
         await id(page, 'nav-projects');
       }],
+      ['paper-home-settings', async (page) => {
+        await id(page, 'home-settings');
+        await id(page, 'theme-paper');
+      }],
+      ['paper-home', async (page) => esc(page)],
+      ['paper-continue', async (page) => id(page, 'continue')],
+      ...phoneThemed('paper'),
+      ...phoneThemed('steel'),
     ],
     landscape: [
       ['tracks', openBand],
@@ -221,6 +286,14 @@ export default ({ waitTab }) => {
         await id(page, 'toggle-tracks');
         await id(page, 'nav-projects');
       }],
+      ['paper-home-header', async (page) => id(page, 'theme-paper')],
+      ['steel-home-header', async (page) => id(page, 'theme-steel')],
+      ['graphite-studio', async (page) => {
+        await id(page, 'theme-graphite');
+        await id(page, 'continue');
+      }],
+      ...desktopThemed('paper'),
+      ...desktopThemed('steel'),
     ],
   };
 };

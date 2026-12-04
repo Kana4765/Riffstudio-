@@ -81,7 +81,7 @@ function pitchedTrack(opts: {
 }
 
 function drumTrack(hits: DrumHit[], name = 'Rock Drums'): DrumTrack {
-  return { id: uid('trk'), name, color: '#f43f5e', instrumentType: 'drums', kit: 'rock', volume: 0.85, pan: 0, muted: false, solo: false, hits };
+  return { id: uid('trk'), name, color: '#a04b52', instrumentType: 'drums', kit: 'rock', volume: 0.85, pan: 0, muted: false, solo: false, hits };
 }
 
 /**
@@ -127,8 +127,8 @@ function riffSketchpad(): Song {
     bpm: 120,
     bars,
     tracks: [
-      pitchedTrack({ name: 'Drop-D Guitar', color: '#f97316', instrumentType: 'electric-guitar', tuning: '6-Str Drop D', preset: 'High-Gain Distortion', volume: 0.75 }),
-      pitchedTrack({ name: 'Bass', color: '#a78bfa', instrumentType: 'bass', tuning: '4-Str Bass Drop D', preset: 'Bass Grit', volume: 0.8 }),
+      pitchedTrack({ name: 'Drop-D Guitar', color: '#b85643', instrumentType: 'electric-guitar', tuning: '6-Str Drop D', preset: 'High-Gain Distortion', volume: 0.75 }),
+      pitchedTrack({ name: 'Bass', color: '#7d5e8a', instrumentType: 'bass', tuning: '4-Str Bass Drop D', preset: 'Bass Grit', volume: 0.8 }),
       drumTrack(rockGroove(bars)),
     ],
   };
@@ -159,9 +159,9 @@ function dualHarmony(): Song {
     bpm: 128,
     bars,
     tracks: [
-      pitchedTrack({ name: 'Guitar 1', color: '#38bdf8', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Warm Overdrive', pan: -0.6, volume: 0.7, line: g1 }),
-      pitchedTrack({ name: 'Guitar 2', color: '#22d3ee', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Warm Overdrive', pan: 0.6, volume: 0.66, line: g2 }),
-      pitchedTrack({ name: 'Bass', color: '#a78bfa', instrumentType: 'bass', tuning: '4-Str Bass Standard', preset: 'Bass Grit', volume: 0.78, line: bass }),
+      pitchedTrack({ name: 'Guitar 1', color: '#4e7896', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Warm Overdrive', pan: -0.6, volume: 0.7, line: g1 }),
+      pitchedTrack({ name: 'Guitar 2', color: '#4f8580', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Warm Overdrive', pan: 0.6, volume: 0.66, line: g2 }),
+      pitchedTrack({ name: 'Bass', color: '#7d5e8a', instrumentType: 'bass', tuning: '4-Str Bass Standard', preset: 'Bass Grit', volume: 0.78, line: bass }),
       drumTrack(rockGroove(bars)),
     ],
   };
@@ -202,8 +202,8 @@ export function createBlankProject(opts: NewProjectOptions): Song {
     bpm: clampBpm(opts.bpm),
     bars,
     tracks: [
-      pitchedTrack({ name: 'Electric Guitar', color: '#f97316', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Crunch Rock' }),
-      pitchedTrack({ name: 'Bass', color: '#a78bfa', instrumentType: 'bass', tuning: '4-Str Bass Standard', preset: 'Bass Grit', volume: 0.8 }),
+      pitchedTrack({ name: 'Electric Guitar', color: '#b85643', instrumentType: 'electric-guitar', tuning: '6-Str Standard E', preset: 'Crunch Rock' }),
+      pitchedTrack({ name: 'Bass', color: '#7d5e8a', instrumentType: 'bass', tuning: '4-Str Bass Standard', preset: 'Bass Grit', volume: 0.8 }),
       drumTrack([], 'Drums'),
     ],
   };

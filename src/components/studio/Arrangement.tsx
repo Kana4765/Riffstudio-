@@ -139,7 +139,7 @@ const Lane = memo(function Lane({ track, bars, g, height, active }: { track: Tra
   const muted = track.muted;
   return (
     <svg width={g.total} height={height} className="block" aria-hidden>
-      <g fill="#262930">
+      <g className="fill-ink-750">
         {g.starts.map((x, i) => (
           <rect key={i} x={x} y={0} width={1} height={height} />
         ))}
@@ -159,7 +159,7 @@ const Lane = memo(function Lane({ track, bars, g, height, active }: { track: Tra
           strokeWidth={1}
         />
       ))}
-      <g fill={muted ? '#6b707c' : '#f1f2f4'} fillOpacity={muted ? 0.5 : 0.85}>
+      <g className={muted ? 'fill-mist-500' : 'fill-zinc-100'} fillOpacity={muted ? 0.5 : 0.85}>
         {shape.marks.map((m, i) => (
           <rect key={i} x={m.x} y={m.y - 1} width={m.w} height={2.5} />
         ))}
@@ -496,7 +496,7 @@ function TrackHeader({ track, active, width, compact, onlyTrack, onSelect, onCha
       {label}
     </button>
   );
-  const mute = ms('M', track.muted, () => onChange({ muted: !track.muted }), 'bg-brand-500 text-ink-950', 'Mute');
+  const mute = ms('M', track.muted, () => onChange({ muted: !track.muted }), 'bg-brand-500 text-on-brand', 'Mute');
   const solo = ms('S', track.solo, () => onChange({ solo: !track.solo }), 'bg-go-500 text-ink-950', 'Solo');
   const menu = (
     <div onClick={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()}>

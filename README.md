@@ -24,6 +24,8 @@ Multi-track Guitar Pro-style tablature, overdrive/distortion and MIDI drum songw
 
 The UI follows **DESIGN.md** (dense, matte, hardware-style; locked Tailwind theme; shared primitives in `src/components/ui.tsx`). `node scripts/design-lint.mjs` checks it, and CI runs it inside the UI test. See **CLAUDE.md** for the working agreement.
 
+**Themes:** Studio **Graphite** (default; calibrated dark slate with a crimson-rust accent), Score **Paper** (warm off-white sheets, charcoal ink, deep crimson; the tab is drawn in dark ink on the paper well) and Industrial **Steel** (anodized metal with tarnished brass). Switch in the Home header, in **Settings** in the studio header on desktop, or in the **More** menu on phones; the choice is remembered on the device. Track colours use a matte console palette that reads on all three.
+
 ## Commands
 
 ```bash

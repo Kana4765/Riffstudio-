@@ -307,7 +307,7 @@ const OCTAVE = 12;
 const FRET_MARKERS = new Set([3, 5, 7, 9, 12, 15, 17, 19, 21, 24]);
 const KEY = 'flex items-center justify-center rounded-[4px] transition-colors';
 const KEY_OFF = 'hi bg-ink-850 text-zinc-100 ring-1 ring-inset ring-line active:bg-ink-750';
-const KEY_ON = 'bg-brand-500 text-ink-950';
+const KEY_ON = 'bg-brand-500 text-on-brand';
 const KEY_TOGGLE_ON = 'bg-brand-500/[0.14] text-brand-300 ring-1 ring-inset ring-brand-500/70';
 
 /**

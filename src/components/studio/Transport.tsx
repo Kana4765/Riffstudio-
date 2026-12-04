@@ -146,7 +146,7 @@ export function Lcd({ song, selectedBar, speed, onBpmChange, onSpeedChange, onTi
   const toggleTempo = (from: 'bpm' | 'speed') => setTempoAnchor((a) => (a === from ? null : from));
   return (
     <div
-      className="flex h-10 shrink-0 items-stretch divide-x divide-white/[0.07] overflow-hidden rounded-md border border-white/10 bg-black/60 shadow-[inset_0_1px_3px_rgba(0,0,0,0.75)]"
+      className="well flex h-10 shrink-0 items-stretch divide-x divide-line overflow-hidden rounded-md ring-1 ring-inset ring-line"
       data-testid="lcd"
     >
       <div className={cx(cell, compact ? 'min-w-12' : 'min-w-16')}>
@@ -322,7 +322,7 @@ export function TempoPanel({ bpm, speed, onBpmChange, onSpeedChange, children }:
           title="Tap at least twice; averages the last 4 taps"
           className={cx(
             'hi mt-2 flex h-11 w-full items-center justify-center gap-2 rounded-md text-sm font-medium ring-1 ring-inset transition-colors',
-            tapFlash ? 'bg-brand-500 text-ink-950 ring-brand-500' : 'bg-ink-850 text-zinc-100 ring-line hover:bg-ink-800',
+            tapFlash ? 'bg-brand-500 text-on-brand ring-brand-500' : 'bg-ink-850 text-zinc-100 ring-line hover:bg-ink-800',
           )}
         >
           <Hand size={16} /> Tap tempo

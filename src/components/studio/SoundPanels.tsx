@@ -16,6 +16,9 @@ interface PedalboardProps {
   compact?: boolean;
 }
 
+/** Pedal paint, from the matte console palette (ochre overdrive, rust distortion). */
+const PEDAL_COLORS = { overdrive: '#b88946', distortion: '#b85643' } as const;
+
 function Pedal({
   name,
   color,
@@ -38,7 +41,7 @@ function Pedal({
       <span className="h-1 w-full shrink-0" style={{ backgroundColor: color, opacity: enabled ? 1 : 0.35 }} aria-hidden />
       <header className="hi flex items-center gap-2 border-b border-line bg-ink-850 px-3 py-2">
         <span className={cx('h-2 w-2 rounded-full ring-1 ring-black/60', enabled ? 'bg-led-on' : 'bg-led-off')} aria-hidden />
-        <h3 className="micro" style={{ color: enabled ? color : '#9196a1' }}>
+        <h3 className="micro" style={{ color: enabled ? color : 'var(--color-mist-400)' }}>
           {name}
         </h3>
         <span className="micro ml-auto text-mist-500">{enabled ? 'On' : 'Bypass'}</span>
@@ -94,15 +97,15 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
         ))}
       </div>
       <div className={cx('flex gap-3', compact ? 'flex-col' : 'flex-row')}>
-        <Pedal name="Overdrive" color="#facc15" enabled={fx.overdrive.enabled} onToggle={() => setOd({ enabled: !fx.overdrive.enabled })}>
-          <Knob label="Drive" size={knob} color="#facc15" value={fx.overdrive.drive} onChange={(v) => setOd({ drive: v }, k('od-drive'))} disabled={!fx.overdrive.enabled} />
-          <Knob label="Tone" size={knob} color="#facc15" value={fx.overdrive.tone} onChange={(v) => setOd({ tone: v }, k('od-tone'))} disabled={!fx.overdrive.enabled} />
-          <Knob label="Level" size={knob} color="#facc15" value={fx.overdrive.level} onChange={(v) => setOd({ level: v }, k('od-level'))} disabled={!fx.overdrive.enabled} />
+        <Pedal name="Overdrive" color={PEDAL_COLORS.overdrive} enabled={fx.overdrive.enabled} onToggle={() => setOd({ enabled: !fx.overdrive.enabled })}>
+          <Knob label="Drive" size={knob} color={PEDAL_COLORS.overdrive} value={fx.overdrive.drive} onChange={(v) => setOd({ drive: v }, k('od-drive'))} disabled={!fx.overdrive.enabled} />
+          <Knob label="Tone" size={knob} color={PEDAL_COLORS.overdrive} value={fx.overdrive.tone} onChange={(v) => setOd({ tone: v }, k('od-tone'))} disabled={!fx.overdrive.enabled} />
+          <Knob label="Level" size={knob} color={PEDAL_COLORS.overdrive} value={fx.overdrive.level} onChange={(v) => setOd({ level: v }, k('od-level'))} disabled={!fx.overdrive.enabled} />
         </Pedal>
-        <Pedal name="Distortion" color="#ff8a1f" enabled={fx.distortion.enabled} onToggle={() => setDs({ enabled: !fx.distortion.enabled })}>
-          <Knob label="Gain" size={knob} color="#ff8a1f" value={fx.distortion.gain} onChange={(v) => setDs({ gain: v }, k('ds-gain'))} disabled={!fx.distortion.enabled} />
-          <Knob label="Tone" size={knob} color="#ff8a1f" value={fx.distortion.tone} onChange={(v) => setDs({ tone: v }, k('ds-tone'))} disabled={!fx.distortion.enabled} />
-          <Knob label="Level" size={knob} color="#ff8a1f" value={fx.distortion.level} onChange={(v) => setDs({ level: v }, k('ds-level'))} disabled={!fx.distortion.enabled} />
+        <Pedal name="Distortion" color={PEDAL_COLORS.distortion} enabled={fx.distortion.enabled} onToggle={() => setDs({ enabled: !fx.distortion.enabled })}>
+          <Knob label="Gain" size={knob} color={PEDAL_COLORS.distortion} value={fx.distortion.gain} onChange={(v) => setDs({ gain: v }, k('ds-gain'))} disabled={!fx.distortion.enabled} />
+          <Knob label="Tone" size={knob} color={PEDAL_COLORS.distortion} value={fx.distortion.tone} onChange={(v) => setDs({ tone: v }, k('ds-tone'))} disabled={!fx.distortion.enabled} />
+          <Knob label="Level" size={knob} color={PEDAL_COLORS.distortion} value={fx.distortion.level} onChange={(v) => setDs({ level: v }, k('ds-level'))} disabled={!fx.distortion.enabled} />
         </Pedal>
       </div>
       <Hint>
@@ -115,12 +118,13 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
 
 // ------------------------------------------------------------------------------------------------ kit picker
 
+/** Kit paint, from the matte console palette (TRACK_COLORS). */
 const KIT_COLORS: Record<BuiltInDrumKitId, string> = {
-  rock: '#ff8a1f',
-  metal: '#f43f5e',
-  jazz: '#38bdf8',
-  pop: '#f472b6',
-  electro: '#4ade80',
+  rock: '#b85643',
+  metal: '#a04b52',
+  jazz: '#4e7896',
+  pop: '#a3626b',
+  electro: '#588568',
 };
 
 function KitStatusLine({ status, custom }: { status: DrumKitStatus; custom: CustomKitSummary | null }) {
@@ -218,14 +222,14 @@ export function KitPicker({ track, customKits, status, onSelectKit, onPreview, o
       ) : (
         <div className={cx('grid gap-2', compact ? 'grid-cols-1' : 'grid-cols-2 xl:grid-cols-3')}>
           {customKits.map((k) =>
-            card(k.id, k.name, `${k.pieces.length}/10 own samples · falls back to ${builtInKitLabel(k.baseKit)}`, '#9196a1'),
+            card(k.id, k.name, `${k.pieces.length}/${KIT_PIECE_NOTES.length} own samples · falls back to ${builtInKitLabel(k.baseKit)}`, 'var(--color-mist-400)'),
           )}
           {missingCustom &&
             card(
               current,
               track.kitName ?? 'Custom kit',
               `Not on this device · playing ${builtInKitLabel(track.kitBase ?? 'rock')}`,
-              '#9196a1',
+              'var(--color-mist-400)',
             )}
         </div>
       )}

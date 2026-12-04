@@ -115,17 +115,47 @@ export interface InstrumentOption {
   defaultColor: string;
 }
 
+/** Brick red for drum tracks. */
+export const DRUM_TRACK_COLOR = '#a04b52';
+
 export const INSTRUMENT_OPTIONS: readonly InstrumentOption[] = [
-  { type: 'electric-guitar', label: 'Electric Guitar', defaultTuning: '6-Str Standard E', defaultPreset: 'Crunch Rock', defaultColor: '#f97316' },
-  { type: 'acoustic-guitar', label: 'Acoustic Guitar', defaultTuning: '6-Str Standard E', defaultPreset: 'Clean', defaultColor: '#facc15' },
-  { type: 'bass', label: 'Bass', defaultTuning: '4-Str Bass Standard', defaultPreset: 'Bass Grit', defaultColor: '#a78bfa' },
-  { type: 'synth', label: 'Synth/Keys', defaultTuning: '6-Str Standard E', defaultPreset: 'Clean', defaultColor: '#34d399' },
-  { type: 'drums', label: 'MIDI Drums', defaultTuning: '', defaultPreset: 'Clean', defaultColor: '#f43f5e' },
+  { type: 'electric-guitar', label: 'Electric Guitar', defaultTuning: '6-Str Standard E', defaultPreset: 'Crunch Rock', defaultColor: '#b85643' },
+  { type: 'acoustic-guitar', label: 'Acoustic Guitar', defaultTuning: '6-Str Standard E', defaultPreset: 'Clean', defaultColor: '#b88946' },
+  { type: 'bass', label: 'Bass', defaultTuning: '4-Str Bass Standard', defaultPreset: 'Bass Grit', defaultColor: '#7d5e8a' },
+  { type: 'synth', label: 'Synth/Keys', defaultTuning: '6-Str Standard E', defaultPreset: 'Clean', defaultColor: '#588568' },
+  { type: 'drums', label: 'MIDI Drums', defaultTuning: '', defaultPreset: 'Clean', defaultColor: DRUM_TRACK_COLOR },
 ];
 
+/**
+ * Matte console track colours: muted, studio-grade tones that read on the dark slate themes and on light paper
+ * (rust, ochre, slate blue, sage, plum, bronze, teal, dusty rose, olive, slate). design-lint keeps them desaturated.
+ */
 export const TRACK_COLORS: readonly string[] = [
-  '#f97316', '#eab308', '#38bdf8', '#a78bfa', '#f43f5e', '#34d399', '#fb7185', '#22d3ee', '#c084fc', '#84cc16',
+  '#b85643', '#b88946', '#4e7896', '#588568', '#7d5e8a', '#966b4b', '#4f8580', '#a3626b', '#858a4f', '#6a7a8c',
 ];
+
+/**
+ * Projects saved with the old saturated palette open with the matching matte colour (songOps.normalizeTrack), so
+ * existing songs match the new themes.
+ */
+// design-lint: legacy-colors-begin (the old saturated colours, only as lookup keys)
+export const LEGACY_TRACK_COLORS: Readonly<Record<string, string>> = {
+  '#f97316': '#b85643',
+  '#ff8a1f': '#b85643',
+  '#eab308': '#b88946',
+  '#facc15': '#b88946',
+  '#38bdf8': '#4e7896',
+  '#a78bfa': '#7d5e8a',
+  '#f43f5e': '#a04b52',
+  '#34d399': '#588568',
+  '#fb7185': '#a3626b',
+  '#f472b6': '#a3626b',
+  '#22d3ee': '#4f8580',
+  '#c084fc': '#7d5e8a',
+  '#84cc16': '#858a4f',
+  '#4ade80': '#588568',
+};
+// design-lint: legacy-colors-end
 
 export const TIME_SIGNATURE_OPTIONS = [
   { label: '4/4', numerator: 4, denominator: 4 },

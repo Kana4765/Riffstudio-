@@ -15,9 +15,13 @@ release-ready audio.
 1. **UI comes from `src/components/ui.tsx`.** Every dialog, sheet, popover, menu, toolbar group, button, toggle and
    input reuses those primitives. Do not hand-roll styled controls. Missing a variant? Add it to the primitive's
    closed union in `ui.tsx`.
-2. **Only locked tokens.** The Tailwind theme in `src/index.css` has no default palette, no radius above 6px and no
-   shadow scale. Use `ink-*`, `well`, `line*`, `mist-*`, `zinc-50/100/200`, `brand-*`, `go-*`, `danger-*`, `warn-*`
-   and the `hi`, `well`, `micro`, `digits` utilities. Never add one-off hex colours to classes.
+2. **Only locked tokens, in three themes.** The Tailwind theme in `src/index.css` has no default palette, no radius
+   above 6px and no shadow scale. Use `ink-*`, `well`, `line*`, `mist-*`, `zinc-50/100/200`, `brand-*`, `on-brand`,
+   `go-*`, `danger-*`, `on-danger`, `warn-*` and the `hi`, `well`, `micro`, `digits` utilities. Never add one-off hex
+   colours to classes. Every token has a value in each theme (`graphite` default, `paper`, `steel`, set by
+   `data-theme` on `<html>`, see `src/theme.ts`), so check new UI in all three; a new token needs a value in all
+   three blocks. Track, kit and pedal colours come from the matte `TRACK_COLORS` palette: no neon (> 65 %
+   saturation) and no pure black, which design-lint rejects.
 3. **Immutability and undo.** Every song edit is a pure function in `src/utils/songOps.ts` or
    `src/utils/tabEditing.ts`, committed through `history.commit(updater, coalesceKey)`. Never mutate `song`.
 4. **Touch.** Respect `useIsMobile()`. Touch targets are at least 40px. Editors act on tap for touch and press for

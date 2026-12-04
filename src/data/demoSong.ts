@@ -159,7 +159,7 @@ export function createDemoSong(): Song {
   const drums: DrumTrack = {
     id: uid('trk'),
     name: 'Drums',
-    color: '#f43f5e',
+    color: '#a04b52',
     instrumentType: 'drums',
     kit: 'rock',
     volume: 0.85,
@@ -175,10 +175,10 @@ export function createDemoSong(): Song {
     bpm: 140,
     bars: [0, 1, 2, 3].map((index) => ({ index, numerator: 4, denominator: 4 })),
     tracks: [
-      pitched('Rhythm Guitar L', '#f97316', 'electric-guitar', '6-Str Drop D', 'High-Gain Distortion', -0.75, 0.72, RHYTHM_RIFF),
-      pitched('Rhythm Guitar R', '#eab308', 'electric-guitar', '6-Str Drop D', 'High-Gain Distortion', 0.75, 0.72, RHYTHM_RIFF),
-      pitched('Lead Guitar', '#38bdf8', 'electric-guitar', '6-Str Standard E', 'Warm Overdrive', 0, 0.68, LEAD_LINE),
-      pitched('Bass Guitar', '#a78bfa', 'bass', '4-Str Bass Drop D', 'Bass Grit', 0, 0.8, BASS_LINE),
+      pitched('Rhythm Guitar L', '#b85643', 'electric-guitar', '6-Str Drop D', 'High-Gain Distortion', -0.75, 0.72, RHYTHM_RIFF),
+      pitched('Rhythm Guitar R', '#b88946', 'electric-guitar', '6-Str Drop D', 'High-Gain Distortion', 0.75, 0.72, RHYTHM_RIFF),
+      pitched('Lead Guitar', '#4e7896', 'electric-guitar', '6-Str Standard E', 'Warm Overdrive', 0, 0.68, LEAD_LINE),
+      pitched('Bass Guitar', '#7d5e8a', 'bass', '4-Str Bass Drop D', 'Bass Grit', 0, 0.8, BASS_LINE),
       drums,
     ],
   };

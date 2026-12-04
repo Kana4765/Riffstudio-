@@ -37,10 +37,10 @@ const BUTTON_BASE =
   'inline-flex shrink-0 items-center justify-center gap-2 rounded-md font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40';
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'hi bg-brand-500 text-ink-950 hover:bg-brand-400 active:bg-brand-600 font-semibold',
+  primary: 'hi bg-brand-500 text-on-brand hover:bg-brand-400 active:bg-brand-600 font-semibold',
   secondary: 'hi bg-ink-850 text-zinc-100 ring-1 ring-inset ring-line hover:bg-ink-800 active:bg-ink-750',
   ghost: 'text-mist-300 hover:bg-white/[0.05] hover:text-zinc-100 active:bg-white/[0.08]',
-  danger: 'hi bg-danger-500 text-white hover:bg-danger-400 font-semibold',
+  danger: 'hi bg-danger-500 text-on-danger hover:bg-danger-400 font-semibold',
   go: 'hi bg-go-500 text-ink-950 hover:bg-go-400 font-semibold',
 };
 
@@ -76,7 +76,7 @@ export type Tone = 'brand' | 'go' | 'danger' | 'neutral';
 const TONE_ACTIVE: Record<Tone, string> = {
   brand: 'bg-brand-500/15 text-brand-400 ring-1 ring-inset ring-brand-500/40',
   go: 'bg-go-500 text-ink-950',
-  danger: 'bg-danger-500 text-white',
+  danger: 'bg-danger-500 text-on-danger',
   neutral: 'bg-ink-700 text-zinc-50',
 };
 
@@ -160,6 +160,7 @@ export interface SegmentOption<T extends string | number> {
   value: T;
   label: ReactNode;
   title?: string;
+  testId?: string;
 }
 
 interface SegmentedProps<T extends string | number> {
@@ -195,6 +196,7 @@ export function Segmented<T extends string | number>({ value, options, onChange,
             role="radio"
             aria-checked={selected}
             title={o.title}
+            data-testid={o.testId}
             onClick={() => onChange(o.value)}
             className={cx(
               'flex items-center justify-center font-medium whitespace-nowrap tabular-nums transition-colors',
@@ -280,7 +282,7 @@ export function Chip({ active, onClick, children, title, size = 'md', className,
       className={cx(
         'inline-flex shrink-0 items-center justify-center gap-1 rounded-md font-medium whitespace-nowrap transition-colors disabled:opacity-35',
         size === 'sm' ? 'h-7 px-2 text-xs' : size === 'lg' ? 'h-11 min-w-11 px-3 text-sm' : 'h-8 px-2.5 text-[13px]',
-        active ? 'hi bg-brand-500 text-ink-950 font-semibold' : 'hi bg-ink-850 text-mist-300 ring-1 ring-inset ring-line hover:bg-ink-800 hover:text-zinc-100',
+        active ? 'hi bg-brand-500 text-on-brand font-semibold' : 'hi bg-ink-850 text-mist-300 ring-1 ring-inset ring-line hover:bg-ink-800 hover:text-zinc-100',
         className,
       )}
     >
@@ -509,12 +511,12 @@ export function Knob({
       >
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden>
           {/* Recessed value ring, then the lit segment. */}
-          <path d={arc(-135, 135)} stroke="#08090b" strokeWidth={4} fill="none" strokeLinecap="butt" />
+          <path d={arc(-135, 135)} className="stroke-well" strokeWidth={4} fill="none" strokeLinecap="butt" />
           {Math.abs(angle - start) > 1 && <path d={arc(Math.min(start, angle), Math.max(start, angle))} stroke={color} strokeWidth={4} fill="none" strokeLinecap="butt" />}
           {/* Machined cap with a single top-edge highlight. */}
-          <circle cx={c} cy={c} r={r - 6} fill="#22252b" stroke="#000" strokeOpacity={0.6} strokeWidth={1} />
-          <circle cx={c} cy={c} r={r - 7} fill="none" stroke="#fff" strokeOpacity={0.07} strokeWidth={1} strokeDasharray={`${(r - 7) * 1.6} ${(r - 7) * 10}`} transform={`rotate(-170 ${c} ${c})`} />
-          <line x1={c + (px - c) * 0.35} y1={c + (py - c) * 0.35} x2={px} y2={py} stroke="#f1f2f4" strokeWidth={2} strokeLinecap="butt" />
+          <circle cx={c} cy={c} r={r - 6} className="fill-ink-750 stroke-black" strokeOpacity={0.5} strokeWidth={1} />
+          <circle cx={c} cy={c} r={r - 7} fill="none" className="stroke-white" strokeOpacity={0.08} strokeWidth={1} strokeDasharray={`${(r - 7) * 1.6} ${(r - 7) * 10}`} transform={`rotate(-170 ${c} ${c})`} />
+          <line x1={c + (px - c) * 0.35} y1={c + (py - c) * 0.35} x2={px} y2={py} className="stroke-zinc-50" strokeWidth={2} strokeLinecap="butt" />
         </svg>
       </div>
       {!hideLabel && <span className="micro text-mist-500">{label}</span>}
@@ -843,9 +845,11 @@ interface MenuButtonProps {
   variant?: 'ghost' | 'secondary';
   align?: PopoverAlign;
   className?: string;
+  /** Controls shown above the items (e.g. the theme switcher in the settings menu). */
+  header?: ReactNode;
 }
 
-export function MenuButton({ label, icon, items, testId, showLabel, size = 'md', variant = 'ghost', align = 'end', className }: MenuButtonProps) {
+export function MenuButton({ label, icon, items, testId, showLabel, size = 'md', variant = 'ghost', align = 'end', className, header }: MenuButtonProps) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -864,7 +868,8 @@ export function MenuButton({ label, icon, items, testId, showLabel, size = 'md',
         ariaHasPopup
         ariaExpanded={open}
       />
-      <Popover open={open} anchorRef={ref} onClose={close} title={label} align={align}>
+      <Popover open={open} anchorRef={ref} onClose={close} title={label} align={align} width={header ? 300 : undefined}>
+        {header && <div className="border-b border-line p-2">{header}</div>}
         <MenuList items={items} onDone={close} />
       </Popover>
     </>

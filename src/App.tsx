@@ -6,6 +6,7 @@ import {
   FileMusic,
   FolderOpen,
   Keyboard,
+  Settings2,
   LayoutGrid,
   ListMusic,
   MoreHorizontal,
@@ -32,6 +33,7 @@ import { BarMenu, ColorDialog, RenameDialog, ShortcutsDialog, type BarRange, typ
 import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
+import { ThemeSwitcher } from './components/ThemeSwitcher';
 import { HarmonizeDialog, NEW_HARMONY_TRACK, TransposeDialog, type HarmonizeChoice } from './components/studio/PitchTools';
 import { Lcd, TempoChangePanel, Transport } from './components/studio/Transport';
 import { TuningEditor } from './components/studio/TuningEditor';
@@ -1570,6 +1572,7 @@ export default function App() {
             icon={MoreHorizontal}
             size="lg"
             testId="more-menu"
+            header={<ThemeSwitcher size="lg" fullWidth />}
             items={[
               { label: 'Loop selected bar', icon: Repeat, checked: loop, onSelect: () => setLoop((l) => !l) },
               { label: 'Metronome', icon: Timer, checked: metronome, onSelect: () => setMetronome((m) => !m) },
@@ -1649,8 +1652,14 @@ export default function App() {
           {lcdEl(false)}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          <IconButton icon={Keyboard} label="Keyboard shortcuts" shortcut="?" onClick={() => setShortcutsOpen(true)} />
           <MenuButton label="Export" icon={Download} items={fileItems} testId="export-menu" showLabel />
+          <MenuButton
+            label="Settings"
+            icon={Settings2}
+            testId="settings-menu"
+            header={<ThemeSwitcher size={touch ? 'lg' : 'md'} fullWidth />}
+            items={[{ label: 'Keyboard shortcuts', icon: Keyboard, hint: '?', onSelect: () => setShortcutsOpen(true), testId: 'open-shortcuts' }]}
+          />
         </div>
       </header>
 

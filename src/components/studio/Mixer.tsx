@@ -105,7 +105,7 @@ export function Mixer({ tracks, activeTrackId, onSelect, onChange, onAddTrack, c
                 />
               </div>
               <div className="flex gap-1 py-2">
-                {msButton('M', t.muted, 'bg-brand-500 text-ink-950', `Mute ${t.name}`, () => onChange(t.id, { muted: !t.muted }))}
+                {msButton('M', t.muted, 'bg-brand-500 text-on-brand', `Mute ${t.name}`, () => onChange(t.id, { muted: !t.muted }))}
                 {msButton('S', t.solo, 'bg-go-500 text-ink-950', `Solo ${t.name}`, () => onChange(t.id, { solo: !t.solo }))}
               </div>
               {/* Recessed fader slot. */}

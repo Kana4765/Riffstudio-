@@ -1,18 +1,26 @@
 @import 'tailwindcss';
 
 /*
- * RiffForge design tokens: a hardware-style studio surface. See DESIGN.md for the rules.
+ * RiffForge design tokens: a calibrated pro-audio surface in three themes. See DESIGN.md for the rules.
  *
  * This @theme is LOCKED: Tailwind's default colour palette, radius scale and shadow scale are removed
  * (`--color-*: initial` etc.), so off-brand classes such as `bg-indigo-500`, `rounded-2xl` or `shadow-2xl` generate
  * no CSS at all. Only the tokens below exist. scripts/design-lint.mjs (run by CI) also rejects them in source.
  *
- * - Depth comes from flat charcoal layers and 1px hairlines, not from blur: ink-950 is the canvas, ink-900 the
- *   panels and bars, ink-850 raised controls, and recessed wells (inputs, LCD, fader slots) sink back to black.
- * - Every edge is a hairline (`line`, white at 8 %) with an optional 1px top highlight (`.hi`).
+ * Themes: the values in @theme are Studio Graphite (the default). `html[data-theme='paper']` (Score Paper, light)
+ * and `html[data-theme='steel']` (Industrial Steel) override every colour token below, so components only ever
+ * name tokens and work in all three. Every theme defines the same token set (design-lint checks this, plus contrast,
+ * no pure black / white surfaces and no neon accents).
+ *
+ * - Depth comes from flat layers and 1px hairlines, not from blur: ink-950 is the canvas, ink-900 the panels and
+ *   bars, ink-850 raised controls; recessed wells (inputs, LCD, fader slots, the score) sit apart from their panel.
+ * - Every edge is a hairline (`line`) with an optional 1px top highlight (`.hi`).
  * - Corners are machined: 2–6 px. Only knobs, LEDs and tiny status dots are round.
- * - Amber (`brand`, #ff8a1f) is reserved for active selections, toggles and the edit cursor; green (`go`) means
- *   "playing"; red (`danger`) is destructive; `warn` is for notices. Track colours are the only other colours.
+ * - `brand` (graphite: crimson-rust, paper: deep crimson, steel: tarnished brass) is reserved for active selections,
+ *   toggles, the playhead and the edit cursor, with `on-brand` text on brand fills; `go` means "playing"; `danger`
+ *   is destructive; `warn` is for notices. Muted track colours are the only other colours.
+ * - `white` is the theme's contrast overlay (hover washes like `bg-white/[0.06]`): white on the dark themes, ink on
+ *   paper. `black` is the backdrop dim.
  */
 @theme {
   --color-*: initial;
@@ -20,48 +28,50 @@
   --shadow-*: initial;
 
   /* Surfaces */
-  --color-ink-950: #0d0e11; /* app canvas */
-  --color-ink-900: #14161a; /* panels, bars */
-  --color-ink-850: #191b20; /* raised controls, cards */
-  --color-ink-800: #1f2228; /* controls, hover */
-  --color-ink-750: #262930; /* control pressed */
-  --color-ink-700: #2c3038; /* strong fills */
-  --color-ink-600: #3a3f49; /* strong borders, handles */
-  --color-ink-500: #4d535f; /* empty readouts */
-  --color-well: #08090b; /* recessed wells: LCD, inputs, fader slots */
-  --color-line: rgb(255 255 255 / 0.08); /* hairline borders */
-  --color-line-strong: rgb(255 255 255 / 0.14);
+  --color-ink-950: #1b1c1f; /* app canvas */
+  --color-ink-900: #232529; /* panels, bars */
+  --color-ink-850: #2d3036; /* raised controls, cards */
+  --color-ink-800: #353840; /* control hover */
+  --color-ink-750: #3c4048; /* control pressed */
+  --color-ink-700: #444852; /* strong fills */
+  --color-ink-600: #555a65; /* strong borders, handles */
+  --color-ink-500: #6a6f7a; /* empty readouts */
+  --color-well: #141517; /* recessed wells: LCD, inputs, fader slots, score */
+  --color-line: rgb(255 255 255 / 0.09); /* hairline borders */
+  --color-line-strong: rgb(255 255 255 / 0.15);
   --color-line-soft: rgb(255 255 255 / 0.05);
-  --color-white: #fff;
-  --color-black: #000;
+  --color-white: #ffffff; /* contrast overlay */
+  --color-black: #0b0c0d; /* backdrop dim */
 
   /* Text */
-  --color-zinc-50: #f4f4f5; /* primary text */
-  --color-zinc-100: #e8e9ec;
-  --color-zinc-200: #d4d6db;
-  --color-mist-300: #c4c8d0; /* secondary text */
-  --color-mist-400: #9196a1; /* muted text */
-  --color-mist-500: #6b707c; /* captions, micro labels */
+  --color-zinc-50: #eef0f3; /* emphasis */
+  --color-zinc-100: #dcdfe4; /* primary text */
+  --color-zinc-200: #c8ccd2;
+  --color-mist-300: #aeb2bb;
+  --color-mist-400: #8c919b; /* secondary text */
+  --color-mist-500: #6e737d; /* captions, micro labels */
 
   /* Accent budget */
-  --color-brand-300: #ffc28a;
-  --color-brand-400: #ffa24d;
-  --color-brand-500: #ff8a1f;
-  --color-brand-600: #e97300;
-  --color-go-400: #4ade80;
-  --color-go-500: #22c55e;
-  --color-danger-100: #ffe4e8;
-  --color-danger-400: #fb7185;
-  --color-danger-500: #f43f5e;
-  --color-danger-950: #2a0f15;
-  --color-warn-200: #fde68a;
-  --color-warn-300: #fcd34d;
-  --color-warn-500: #f59e0b;
+  --color-brand-300: #e39a8b;
+  --color-brand-400: #d6644f;
+  --color-brand-500: #c84b38;
+  --color-brand-600: #a83c2c;
+  --color-on-brand: #f5f6f8;
+  --color-go-400: #84b98f;
+  --color-go-500: #5f9a6c;
+  --color-danger-100: #f3d5d6;
+  --color-danger-400: #d9707a;
+  --color-danger-500: #c2414f;
+  --color-danger-950: #2c1a1c;
+  --color-on-danger: #f5f6f8;
+  --color-warn-200: #e8d3a0;
+  --color-warn-300: #d8b86a;
+  --color-warn-500: #c39a43;
 
   /* Hardware details */
-  --color-cap: #c4c7cd; /* fader cap */
-  --color-led-on: #ff3b3b;
-  --color-led-off: #3a2626;
+  --color-cap: #c9ccd2; /* fader cap */
+  --color-led-on: #d0503f;
+  --color-led-off: #3d2c2a;
 
   /* Both families are bundled (@fontsource-variable), so Windows and Android render the same type offline. */
   --font-sans: 'Inter Variable', 'Inter', 'Segoe UI Variable Text', 'Segoe UI', Roboto, system-ui, -apple-system, sans-serif;
@@ -74,8 +84,122 @@
   --radius-md: 4px;
   --radius-lg: 6px;
 
-  /* The one floating-panel shadow: a hard 1px outline plus a short, dark falloff. */
-  --shadow-float: 0 0 0 1px rgb(0 0 0 / 0.6), 0 12px 24px -12px rgb(0 0 0 / 0.8);
+  /* The one floating-panel shadow: a hard 1px outline plus a short falloff (tinted per theme below). */
+  --shadow-float: var(--float-shadow);
+}
+
+/* Non-colour surface effects and the score (alphaTab) colours, per theme. Graphite is the default. */
+:root {
+  color-scheme: dark;
+  --hi-color: rgb(255 255 255 / 0.05);
+  --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.45);
+  --float-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 12px 24px -12px rgb(0 0 0 / 0.7);
+  --score-staff: #4a4f59;
+  --score-bar: #6e737d;
+  --score-number: #8c919b;
+  --score-glyph: #dcdfe4;
+  --score-info: #8c919b;
+}
+
+/* Score Paper: warm off-white sheets, charcoal ink, deep crimson. */
+:root[data-theme='paper'] {
+  color-scheme: light;
+  --color-ink-950: #f2efe9;
+  --color-ink-900: #e7e3db;
+  --color-ink-850: #dfd9ce;
+  --color-ink-800: #d6cfc2;
+  --color-ink-750: #cdc5b6;
+  --color-ink-700: #c2b9a8;
+  --color-ink-600: #a89f8f;
+  --color-ink-500: #948b7c;
+  --color-well: #faf8f5;
+  --color-line: #cfc9bd;
+  --color-line-strong: #bab3a5;
+  --color-line-soft: #ddd8ce;
+  --color-white: #1b1c20;
+  --color-black: #2a2620;
+  --color-zinc-50: #141519;
+  --color-zinc-100: #1b1c20;
+  --color-zinc-200: #2b2d33;
+  --color-mist-300: #41444c;
+  --color-mist-400: #5c606a;
+  --color-mist-500: #6f727b;
+  --color-brand-300: #8c2a1f;
+  --color-brand-400: #9c3424;
+  --color-brand-500: #b5382a;
+  --color-brand-600: #962c20;
+  --color-on-brand: #faf8f5;
+  --color-go-400: #3d7a4b;
+  --color-go-500: #2f6a3e;
+  --color-danger-100: #6b1a22;
+  --color-danger-400: #a52a37;
+  --color-danger-500: #9e2433;
+  --color-danger-950: #f1d9d6;
+  --color-on-danger: #faf8f5;
+  --color-warn-200: #654c1e;
+  --color-warn-300: #775a22;
+  --color-warn-500: #8f6c26;
+  --color-cap: #f8f6f1;
+  --color-led-on: #c8402f;
+  --color-led-off: #d3c9ba;
+  --hi-color: rgb(255 255 255 / 0.55);
+  --well-shadow: inset 0 1px 2px rgb(60 50 30 / 0.12);
+  --float-shadow: 0 0 0 1px rgb(60 50 30 / 0.2), 0 12px 24px -12px rgb(60 50 30 / 0.35);
+  --score-staff: #a39c8e;
+  --score-bar: #6f6a60;
+  --score-number: #5c606a;
+  --score-glyph: #1b1c20;
+  --score-info: #5c606a;
+}
+
+/* Industrial Steel: anodized metal, raw concrete, tarnished brass. */
+:root[data-theme='steel'] {
+  --color-ink-950: #212224;
+  --color-ink-900: #2a2b2e;
+  --color-ink-850: #333539;
+  --color-ink-800: #3b3d42;
+  --color-ink-750: #43454a;
+  --color-ink-700: #4b4d53;
+  --color-ink-600: #5c5f65;
+  --color-ink-500: #6f7277;
+  --color-well: #17181a;
+  --color-line: rgb(255 255 255 / 0.09);
+  --color-line-strong: rgb(255 255 255 / 0.15);
+  --color-line-soft: rgb(255 255 255 / 0.05);
+  --color-white: #ffffff;
+  --color-black: #0c0c0d;
+  --color-zinc-50: #f0f1f2;
+  --color-zinc-100: #e2e3e5;
+  --color-zinc-200: #cdced1;
+  --color-mist-300: #b1b3b7;
+  --color-mist-400: #8e9094;
+  --color-mist-500: #707276;
+  --color-brand-300: #d6bd8e;
+  --color-brand-400: #c5a56b;
+  --color-brand-500: #b69354;
+  --color-brand-600: #997a43;
+  --color-on-brand: #17181a;
+  --color-go-400: #8fb58f;
+  --color-go-500: #6f9a72;
+  --color-danger-100: #f0d6d4;
+  --color-danger-400: #d07a72;
+  --color-danger-500: #b84c45;
+  --color-danger-950: #2c1c1b;
+  --color-on-danger: #f2f2f3;
+  --color-warn-200: #e6d3a6;
+  --color-warn-300: #d4b674;
+  --color-warn-500: #b8913f;
+  --color-cap: #c8c9cb;
+  --color-led-on: #cc5040;
+  --color-led-off: #3a3330;
+  --hi-color: rgb(255 255 255 / 0.06);
+  --well-shadow: inset 0 1px 2px rgb(0 0 0 / 0.5);
+  --float-shadow: 0 0 0 1px rgb(0 0 0 / 0.5), 0 12px 24px -12px rgb(0 0 0 / 0.7);
+  --score-staff: #4d4f54;
+  --score-bar: #707276;
+  --score-number: #8e9094;
+  --score-glyph: #e2e3e5;
+  --score-info: #8e9094;
 }
 
 /* Default border colour is the hairline (the removed palette used to supply it). */
@@ -90,13 +214,13 @@
 
 /* 1px top-edge highlight on raised surfaces (composes with Tailwind rings). */
 @utility hi {
-  --tw-shadow: inset 0 1px 0 rgb(255 255 255 / 0.045);
+  --tw-shadow: inset 0 1px 0 var(--hi-color);
   box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 /* Recessed well: darker than its panel, with an inner top shadow. */
 @utility well {
   background-color: var(--color-well);
-  --tw-shadow: inset 0 1px 2px rgb(0 0 0 / 0.6);
+  --tw-shadow: var(--well-shadow);
   box-shadow: var(--tw-inset-shadow, 0 0 #0000), var(--tw-inset-ring-shadow, 0 0 #0000), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000), var(--tw-shadow);
 }
 /* Upper-case micro label (section names, LCD captions, tunings). */
@@ -123,7 +247,7 @@ body,
 
 body {
   background: var(--color-ink-950);
-  color: #e8e9ec;
+  color: var(--color-zinc-100);
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.4;
@@ -163,14 +287,14 @@ button,
 /* Thin, quiet scrollbars on desktop. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #3a3f49 transparent;
+  scrollbar-color: var(--color-ink-600) transparent;
 }
 *::-webkit-scrollbar {
   width: 10px;
   height: 10px;
 }
 *::-webkit-scrollbar-thumb {
-  background: #3a3f49;
+  background: var(--color-ink-600);
   border: 3px solid transparent;
   background-clip: padding-box;
   border-radius: 2px;
@@ -199,7 +323,7 @@ input[type='range']::-webkit-slider-runnable-track {
   height: 4px;
   border-radius: 1px;
   background: var(--color-well);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
+  box-shadow: 0 0 0 1px var(--color-line);
 }
 input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
@@ -207,11 +331,11 @@ input[type='range']::-webkit-slider-thumb {
   height: 18px;
   margin-top: -7px;
   border-radius: 2px;
-  background: #c9ccd2;
+  background: var(--color-cap);
   border: 0;
   box-shadow:
     inset 0 -2px 0 rgb(0 0 0 / 0.25),
-    0 0 0 1px rgb(0 0 0 / 0.6);
+    0 0 0 1px rgb(0 0 0 / 0.45);
 }
 input[type='range']::-moz-range-track {
   height: 4px;
@@ -228,7 +352,7 @@ input[type='range']::-moz-range-thumb {
   height: 18px;
   border: 0;
   border-radius: 2px;
-  background: #c9ccd2;
+  background: var(--color-cap);
 }
 input[type='range']:disabled {
   opacity: 0.4;
@@ -253,11 +377,11 @@ select {
   padding-right: 1.9rem !important;
 }
 select option {
-  background: #191b20;
-  color: #e8e9ec;
+  background: var(--color-ink-850);
+  color: var(--color-zinc-100);
 }
 
-/* alphaTab renders straight onto the dark editor surface. */
+/* alphaTab renders onto the score well; its colours follow the theme (--score-* above, read by TabViewer). */
 .alphatab-host {
   user-select: none;
   -webkit-user-select: none;

@@ -103,7 +103,7 @@ function NewKitForm({ onCreate, onCancel }: { onCreate: (name: string, base: Bui
         <button
           type="submit"
           disabled={!name.trim()}
-          className="flex h-11 flex-1 items-center justify-center gap-1 rounded-md bg-brand-500 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:opacity-40"
+          className="flex h-11 flex-1 items-center justify-center gap-1 rounded-md bg-brand-500 text-xs font-bold text-on-brand hover:bg-brand-400 disabled:opacity-40"
         >
           <Check size={15} /> Create
         </button>
@@ -311,7 +311,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                 <button
                   type="button"
                   onClick={() => setCreating(true)}
-                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-500 text-sm font-bold text-ink-950 hover:bg-brand-400"
+                  className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md bg-brand-500 text-sm font-bold text-on-brand hover:bg-brand-400"
                 >
                   <Plus size={16} /> New Kit
                 </button>
@@ -419,7 +419,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                       </button>
                       <button
                         type="button"
-                        className="flex h-11 items-center gap-1 rounded-md bg-danger-500 px-3 text-xs font-bold text-ink-950 hover:bg-danger-400"
+                        className="flex h-11 items-center gap-1 rounded-md bg-danger-500 px-3 text-xs font-bold text-on-danger hover:bg-danger-400"
                         onClick={() =>
                           void run(async () => {
                             const { id, baseKit, name } = selected;
@@ -475,7 +475,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                     type="button"
                     disabled={usedByTrack}
                     onClick={() => props.onUseKit(selected)}
-                    className="flex h-11 items-center gap-1.5 rounded-md bg-brand-500 px-4 text-xs font-bold text-ink-950 hover:bg-brand-400 disabled:bg-go-500/15 disabled:text-go-400"
+                    className="flex h-11 items-center gap-1.5 rounded-md bg-brand-500 px-4 text-xs font-bold text-on-brand hover:bg-brand-400 disabled:bg-go-500/15 disabled:text-go-400"
                   >
                     {usedByTrack ? (
                       <>
@@ -555,7 +555,7 @@ export function DrumKitManagerModal(props: DrumKitManagerModalProps) {
                             title={isRec ? 'Stop and keep the recording' : 'Record from microphone / audio input'}
                             aria-label={`${isRec ? 'Stop recording' : 'Record'} ${KIT_PIECE_NAMES[note]}`}
                             onClick={() => void toggleRecord(note)}
-                            className={cx(btn, isRec && 'border-danger-400 bg-danger-500 text-ink-950 hover:bg-danger-400')}
+                            className={cx(btn, isRec && 'border-danger-400 bg-danger-500 text-on-danger hover:bg-danger-400')}
                           >
                             {isRec ? <Square size={14} /> : <Mic size={14} />}
                             <span className="hidden sm:inline">{isRec ? 'Stop' : 'Record'}</span>

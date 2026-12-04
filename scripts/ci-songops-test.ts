@@ -152,7 +152,7 @@ const bars = demo.bars.length;
 // ---- fast tab entry and techniques (src/utils/tabEditing.ts)
 {
   const empty = (preset: string): PitchedTrack => {
-    const t = createTrack({ name: 'G', instrumentType: 'electric-guitar', color: '#ff8a1f', tuningPreset: preset, fxPreset: 'Clean' }) as PitchedTrack;
+    const t = createTrack({ name: 'G', instrumentType: 'electric-guitar', color: '#b85643', tuningPreset: preset, fxPreset: 'Clean' }) as PitchedTrack;
     return { ...t, beats: [] };
   };
   const eighth: PendingRhythm = { duration: 8, dotted: false, tuplet: false };
@@ -271,8 +271,8 @@ const bars = demo.bars.length;
   check(harmonizePitch(52, 4, 'minor', 5, 'up') === 59, 'E → B: a 5th above');
   check(harmonizePitch(60, 4, 'minor', 3, 'down') === 57, 'C → A: a 3rd below in E minor');
   check(harmonizePitch(62, 4, 'minor', 3, 'up') === 66 && harmonizePitch(59, 4, 'harmonicMinor', 3, 'up') === 63, 'D → F# in E minor, B → D# in E harmonic minor');
-  const lead = createTrack({ instrumentType: 'electric-guitar', name: 'Lead', color: '#f97316', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }) as PitchedTrack;
-  const harm = createTrack({ instrumentType: 'electric-guitar', name: 'Harm', color: '#f97316', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }) as PitchedTrack;
+  const lead = createTrack({ instrumentType: 'electric-guitar', name: 'Lead', color: '#b85643', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }) as PitchedTrack;
+  const harm = createTrack({ instrumentType: 'electric-guitar', name: 'Harm', color: '#b85643', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }) as PitchedTrack;
   const beat = (position: number, stringIndex: number, fret: number, extra: Partial<TabBeat> = {}): TabBeat => ({
     id: `b${position}`,
     barIndex: 0,

@@ -46,6 +46,8 @@ console.log('--- design guardrails');
   check(css.length > 0, 'the built stylesheet exists');
   check(!/--color-(?:indigo|purple|violet|blue|slate|gray)-\d/.test(css), 'the built CSS has no default palette variables');
   check(!/\.rounded-(?:xl|2xl)\b/.test(css) && !/\.shadow-2xl\b/.test(css), 'the built CSS has no soft radius or shadow utilities');
+  check(/data-theme=["']?paper/.test(css) && /data-theme=["']?steel/.test(css), 'the built CSS carries the Paper and Steel themes');
+  check(!/#ff8a1f|#0d0e11|#08090b/i.test(css), 'the built CSS has no neon orange or pitch-black surfaces left');
 }
 
 const tabTexts = (page) => page.evaluate(() => [...document.querySelectorAll('.at-surface svg text')].map((t) => (t.textContent ?? '').trim()));
@@ -82,7 +84,22 @@ async function run(label, options, flow) {
 }
 
 // ------------------------------------------------------------------------------------------------ desktop
+const themeOf = (page) => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor, localStorage.getItem('riffforge_theme')]);
+
 await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) => {
+  await step('themes', async () => {
+    const [first, bg] = await themeOf(page);
+    check(first === 'graphite' && bg === 'rgb(27, 28, 31)', `Graphite is the default theme (${first}, ${bg})`);
+    await page.getByTestId('theme-paper').click();
+    const [paper, paperBg, saved] = await themeOf(page);
+    check(paper === 'paper' && paperBg === 'rgb(242, 239, 233)' && saved === 'paper', `the Home header switches to Paper (${paperBg}) and saves it`);
+    await page.reload();
+    check((await themeOf(page))[0] === 'paper', 'the theme survives a reload');
+    await page.getByTestId('theme-steel').click();
+    check((await themeOf(page))[1] === 'rgb(33, 34, 36)', 'Steel');
+    await page.getByTestId('theme-graphite').click();
+  });
+
   await step('open template', async () => {
     await page.getByTestId('template-full-band').click();
     await waitTab(page);
@@ -392,6 +409,24 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     check(pos.startsWith('1.'), `Home goes back to bar 1 (${pos})`);
   });
 
+  await step('studio settings: theme and score ink', async () => {
+    const ink = () => page.evaluate(() => [...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill).find(Boolean));
+    const dark = await ink();
+    await page.getByTestId('settings-menu').click();
+    await page.getByTestId('theme-paper').click();
+    await page.keyboard.press('Escape');
+    await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].some((t) => (t.getAttribute('fill') || getComputedStyle(t).fill) !== before), dark, { timeout: 15_000 }).catch(() => undefined);
+    const light = await ink();
+    check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light})`);
+    await page.getByTestId('settings-menu').click();
+    await page.getByTestId('open-shortcuts').click();
+    check(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).isVisible(), 'Settings → Keyboard shortcuts');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('settings-menu').click();
+    await page.getByTestId('theme-graphite').click();
+    await page.keyboard.press('Escape');
+  });
+
   await step('shortcuts dialog', async () => {
     await page.keyboard.press('Shift+Slash');
     check(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).isVisible(), '? opens the shortcuts list');
@@ -470,6 +505,11 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
   await step('more menu and sheets', async () => {
     await page.getByTestId('more-menu').tap();
     check(await page.getByTestId('export-gp').isVisible(), 'the More menu shows the export options');
+    const steel = await page.getByTestId('theme-steel').boundingBox();
+    check(!!steel && steel.height >= 40, 'the More menu has a touch-sized theme switcher');
+    await page.getByTestId('theme-steel').tap();
+    check((await themeOf(page))[0] === 'steel', 'switching to Steel from the phone');
+    await page.getByTestId('theme-graphite').tap();
     await page.getByRole('button', { name: 'Close More' }).tap();
     await page.getByTestId('tempo-button').tap();
     check(await page.getByTestId('bpm-input').isVisible(), 'the tempo display opens the tempo sheet');
