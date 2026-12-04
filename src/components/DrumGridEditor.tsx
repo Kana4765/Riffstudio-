@@ -224,7 +224,7 @@ export function DrumGridEditor({
         <label className="flex items-center gap-2" title="Velocity of new hits">
           <span className="micro text-mist-500">Vel</span>
           <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" aria-label="New hit velocity" />
-          <span className="digits w-9 rounded-[3px] border border-white/10 bg-black/60 py-0.5 text-center text-[11px] text-zinc-200">{velocity}</span>
+          <span className="digits w-9 well rounded-[3px] py-0.5 ring-1 ring-inset ring-line text-center text-[11px] text-zinc-200">{velocity}</span>
         </label>
         <span className={cx('h-5 w-px shrink-0 bg-line', touch && 'max-md:hidden')} aria-hidden />
         <ToolGroup label="Cymbal choke">

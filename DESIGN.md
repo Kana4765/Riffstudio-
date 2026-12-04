@@ -126,7 +126,7 @@ gradients, blur, `font-extrabold` / `font-black`, display fonts, `hover:opacity-
 
 Colour regressions are blocked too:
 
-- **pure black**: `bg-black` without an opacity, and `#000` / `#000000` anywhere in `src/`;
+- **pure black**: `bg-black` without an opacity, `bg-black/NN` anywhere but a full-screen backdrop (`inset-0`; readouts use `well`), and `#000` / `#000000` anywhere in `src/`;
 - **neon**: any `#rrggbb` literal in `.ts` / `.tsx` (track, kit and pedal colours, fallbacks) that is pure black,
   pure white or above **65 % HSL saturation**;
 - **themes** (`src/index.css`): Graphite, Paper and Steel must each define every `--color-*` token; surfaces

@@ -54,7 +54,7 @@ function Pedal({
         title={enabled ? `Bypass ${name}` : `Turn ${name} on`}
         className="hi mx-3 mb-3 flex h-11 items-center justify-center gap-2 rounded-md bg-ink-850 text-[13px] font-semibold ring-1 ring-inset ring-line hover:bg-ink-800 active:bg-ink-750"
       >
-        <span className={cx('h-2.5 w-5 rounded-[2px] ring-1 ring-black/60', enabled ? 'bg-zinc-200' : 'bg-ink-700')} />
+        <span className={cx('h-2.5 w-5 rounded-[2px] ring-1 ring-black/60', enabled ? 'bg-brand-500' : 'bg-ink-700')} />
         <span className={enabled ? 'text-zinc-50' : 'text-mist-400'}>{enabled ? 'On' : 'Bypassed'}</span>
       </button>
     </section>

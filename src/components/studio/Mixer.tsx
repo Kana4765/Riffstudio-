@@ -122,7 +122,7 @@ export function Mixer({ tracks, activeTrackId, onSelect, onChange, onAddTrack, c
                 </div>
               </div>
               <span
-                className="digits my-2 min-w-14 rounded-[3px] border border-white/10 bg-black/60 px-1.5 py-0.5 text-center text-[11px] text-zinc-200"
+                className="digits my-2 min-w-14 well rounded-[3px] px-1.5 ring-1 ring-inset ring-line py-0.5 text-center text-[11px] text-zinc-200"
                 title={`Volume ${Math.round(t.volume * 100)}%`}
               >
                 {volumeDb(t.volume)} dB

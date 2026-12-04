@@ -58,6 +58,9 @@ export function lintDesign(root = ROOT) {
       for (const [rule, re, why] of RULES) {
         if (re.test(code)) problems.push(`${rel}:${i + 1} [${rule}] ${why}\n    ${line.trim().slice(0, 140)}`);
       }
+      if (/\bbg-black\/\S+/.test(code) && !/\binset-0\b/.test(code)) {
+        problems.push(`${rel}:${i + 1} [black-readout] bg-black/NN is only for full-screen backdrops (inset-0); readouts use the \`well\` utility\n    ${line.trim().slice(0, 140)}`);
+      }
       if (PURE_BLACK.test(code)) problems.push(`${rel}:${i + 1} [pure-black] no pure black surfaces: use ink-950 / well (bg-black/NN is only for backdrops)\n    ${line.trim().slice(0, 140)}`);
       if (/design-lint: legacy-colors-begin/.test(line)) legacy = true;
       if (/design-lint: legacy-colors-end/.test(line)) legacy = false;
