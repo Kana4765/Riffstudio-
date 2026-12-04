@@ -1,8 +1,10 @@
 import * as alphaTab from '@coderline/alphatab';
 import { CUSTOM_PRESET, TRACK_COLORS, createFxChain, findTuningPreset, tuningName, type FxPresetName } from '../constants/presets';
 import {
-  DRUM_NOTES,
+  BAR_NOTE_MAX,
   MAX_NUMERATOR,
+  SECTION_MAX,
+  isChokeable,
   bendTypeOf,
   clampBpm,
   isDrumTrack,
@@ -22,6 +24,8 @@ import {
 } from '../types/song';
 import { decomposeRest, sanitizedNotes } from './alphaTexGenerator';
 import { gmProgram } from './midiExport';
+import { DRUM_FOLD } from './drumMap';
+import { cleanLabel } from './songOps';
 import { barTicks, getBarTempo, layoutBar, uid } from './timing';
 
 /**
@@ -84,7 +88,7 @@ export function describeImport(r: GpImportReport): string {
   if (r.unsupportedTuplets) notes.push(`${r.unsupportedTuplets} non-triplet tuplets`);
   if (r.extraVoicesIgnored) notes.push(`second voices in ${r.extraVoicesIgnored} bars`);
   if (r.notesDropped) notes.push(`${r.notesDropped} unplaceable notes`);
-  if (r.drumNotesUnmapped) notes.push(`${r.drumNotesUnmapped} percussion hits outside the 10-piece kit`);
+  if (r.drumNotesUnmapped) notes.push(`${r.drumNotesUnmapped} percussion hits outside the 11-piece kit`);
   if (notes.length) parts.push(`skipped ${notes.join(', ')}`);
   return parts.join(' · ');
 }
@@ -97,19 +101,9 @@ function settings(): alphaTab.Settings {
   return s;
 }
 
-/** GM percussion notes folded onto the app's 10-piece kit. */
-const DRUM_FOLD: Record<number, DrumMidiNote> = {
-  35: 36, 36: 36,
-  37: 38, 38: 38, 39: 38, 40: 38,
-  42: 42, 44: 42,
-  46: 46,
-  41: 41, 43: 41,
-  45: 45, 47: 45,
-  48: 48, 50: 48,
-  49: 49, 55: 49, 57: 49,
-  51: 51, 53: 51, 59: 51,
-  52: 52,
-};
+
+/** Guitar Pro articulation ids of choked cymbals: ride, splash, China, crash high, crash medium. */
+const GP_CHOKE_IDS = new Set([94, 95, 96, 97, 98]);
 
 const DYNAMIC_VELOCITY: Record<number, number> = { 0: 24, 1: 38, 2: 52, 3: 66, 4: 82, 5: 98, 6: 112, 7: 124, 8: 16, 9: 12, 10: 8, 11: 127, 12: 127, 13: 127 };
 const VELOCITY_LEVELS = [24, 38, 52, 66, 82, 98, 112, 124];
@@ -353,13 +347,16 @@ function importDrumTrack(at: alphaTab.model.Track, order: number[], bars: Bar[],
           const key = `${barIndex}:${tick}:${piece}`;
           if (seen.has(key)) continue;
           seen.add(key);
-          hits.push({
+          const hit: DrumHit = {
             id: uid('hit'),
             barIndex,
             tickOffset: tick,
             midiNote: piece,
             velocity: velocityFromDynamics(n.dynamics, n.isGhost, n.accentuated !== alphaTab.model.AccentuationType.None),
-          });
+          };
+          // Guitar Pro's "(choke)" articulations (ride 94, splash 95, China 96, crash 97/98).
+          if (art && GP_CHOKE_IDS.has(art.id) && isChokeable(piece)) hit.choke = true;
+          hits.push(hit);
         }
       }
     }
@@ -412,6 +409,22 @@ export function importGuitarPro(bytes: Uint8Array, fileName: string): { song: So
     return a ? clampBpm(a.value) : songBpm;
   })();
 
+  // Section markers (Guitar Pro's "Section" letter + text) and bar notes (the first beat's free text).
+  order.forEach((mbIndex, i) => {
+    if (order.indexOf(mbIndex) !== i) return; // a repeated bar keeps its marker on the first pass only
+    const section = score.masterBars[mbIndex].section;
+    const name = cleanLabel(section ? section.text || section.marker : undefined, SECTION_MAX);
+    if (name) bars[i].section = name;
+    for (const t of score.tracks) {
+      const text = t.staves[0]?.bars[mbIndex]?.voices[0]?.beats[0]?.text;
+      const note = cleanLabel(text ?? undefined, BAR_NOTE_MAX);
+      if (note) {
+        bars[i].note = note;
+        break;
+      }
+    }
+  });
+
   const counters: Counters = { graceNotesSkipped: 0, unsupportedTuplets: 0, extraVoicesIgnored: 0, notesDropped: 0, drumNotesUnmapped: 0 };
   let pianoTracksConverted = 0;
   const tracks: Track[] = score.tracks.map((t, i) => {
@@ -440,8 +453,17 @@ export function importGuitarPro(bytes: Uint8Array, fileName: string): { song: So
 
 type ArtArgs = ConstructorParameters<typeof alphaTab.model.InstrumentArticulation>;
 
-/** Guitar Pro's own drum articulation definitions for the 10 kit pieces (taken from a GP drum kit). */
-const GP_ARTICULATIONS: Record<DrumMidiNote, { id: number; name: string; line: number; heads: [number, number, number] }> = {
+interface GpArticulation {
+  id: number;
+  name: string;
+  line: number;
+  heads: [number, number, number];
+  /** Staccato-dot technique symbol above the note (Guitar Pro's choke marking). */
+  choke?: boolean;
+}
+
+/** Guitar Pro's own drum articulation definitions for the 11 kit pieces (taken from a GP drum kit). */
+const GP_ARTICULATIONS: Record<DrumMidiNote, GpArticulation> = {
   36: { id: 36, name: 'Kick Drum', line: 7, heads: [57508, 57507, 57506] },
   38: { id: 38, name: 'Snare', line: 3, heads: [57508, 57507, 57506] },
   42: { id: 42, name: 'Charley', line: -1, heads: [57513, 57513, 57513] },
@@ -451,12 +473,43 @@ const GP_ARTICULATIONS: Record<DrumMidiNote, { id: number; name: string; line: n
   41: { id: 41, name: 'Very Low Floor Tom', line: 5, heads: [57508, 57507, 57506] },
   49: { id: 49, name: 'Crash High', line: -2, heads: [57592, 57592, 57592] },
   51: { id: 51, name: 'Ride', line: 0, heads: [57513, 57513, 57513] },
+  53: { id: 53, name: 'Ride', line: 0, heads: [57565, 57565, 57565] },
   52: { id: 52, name: 'China', line: -3, heads: [57593, 57593, 57593] },
 };
 
-function makeArticulation(note: DrumMidiNote): alphaTab.model.InstrumentArticulation {
-  const a = GP_ARTICULATIONS[note];
-  const noTechnique: number = -1;
+/** Guitar Pro's choked-cymbal articulations (same element, own id). */
+const GP_CHOKE_ARTICULATIONS: Partial<Record<DrumMidiNote, GpArticulation>> = {
+  49: { id: 97, name: 'Crash High', line: -2, heads: [57592, 57592, 57592], choke: true },
+  51: { id: 94, name: 'Ride', line: 0, heads: [57513, 57513, 57513], choke: true },
+  52: { id: 96, name: 'China', line: -3, heads: [57593, 57593, 57593] },
+};
+
+/**
+ * Registration order: Guitar Pro needs every articulation of one element (e.g. all Ride articulations) next to each
+ * other, so each choke follows its cymbal and the bell follows the ride.
+ */
+const GP_ARTICULATION_ORDER: readonly { note: DrumMidiNote; choke: boolean }[] = [
+  { note: 36, choke: false },
+  { note: 38, choke: false },
+  { note: 42, choke: false },
+  { note: 46, choke: false },
+  { note: 48, choke: false },
+  { note: 45, choke: false },
+  { note: 41, choke: false },
+  { note: 49, choke: false },
+  { note: 49, choke: true },
+  { note: 51, choke: false },
+  { note: 53, choke: false },
+  { note: 51, choke: true },
+  { note: 52, choke: false },
+  { note: 52, choke: true },
+];
+
+const articulationKey = (note: number, choke: boolean) => `${note}${choke ? 'c' : ''}`;
+
+function makeArticulation(note: DrumMidiNote, choke: boolean): alphaTab.model.InstrumentArticulation {
+  const a = (choke ? GP_CHOKE_ARTICULATIONS[note] : undefined) ?? GP_ARTICULATIONS[note];
+  const noTechnique: number = a.choke ? STACCATO_ABOVE : -1;
   const inside: number = 3;
   return new alphaTab.model.InstrumentArticulation(
     a.name,
@@ -582,13 +635,15 @@ function exportPitchedTrack(score: alphaTab.model.Score, song: Song, track: Pitc
 }
 
 const MAX_DRUM_VOICES = 4;
+/** SMuFL articStaccatoAbove: Guitar Pro marks crash and ride chokes with it. */
+const STACCATO_ABOVE = 0xe4a2;
 
 /** Writes one voice of a drum bar: beats at the given hit ticks, rests everywhere else. */
 function writeDrumVoice(
   voice: alphaTab.model.Voice,
   hitsByTick: Map<number, DrumHit[]>,
   length: number,
-  articulation: Map<number, number>,
+  articulation: Map<string, number>,
   dynamics: number,
 ): void {
   const ticks = [...hitsByTick.keys()].sort((a, b) => a - b);
@@ -603,7 +658,7 @@ function writeDrumVoice(
     beat.dynamics = dynamics as alphaTab.model.DynamicValue;
     for (const hit of hitsByTick.get(tick) ?? []) {
       const note = new alphaTab.model.Note();
-      note.percussionArticulation = articulation.get(hit.midiNote) ?? 0;
+      note.percussionArticulation = articulation.get(articulationKey(hit.midiNote, hit.choke === true && isChokeable(hit.midiNote))) ?? 0;
       note.dynamics = dynamics as alphaTab.model.DynamicValue;
       beat.addNote(note);
     }
@@ -627,8 +682,10 @@ function exportDrumTrack(score: alphaTab.model.Score, song: Song, track: DrumTra
   staff.showStandardNotation = true;
   t.addStaff(staff);
   score.addTrack(t);
-  const articulation = new Map<number, number>();
-  for (const note of DRUM_NOTES) articulation.set(note, t.getOrRegisterPercussionArticulation(makeArticulation(note)));
+  const articulation = new Map<string, number>();
+  for (const { note, choke } of GP_ARTICULATION_ORDER) {
+    articulation.set(articulationKey(note, choke), t.getOrRegisterPercussionArticulation(makeArticulation(note, choke)));
+  }
 
   song.bars.forEach((bar) => {
     const b = new alphaTab.model.Bar();
@@ -655,6 +712,11 @@ function exportDrumTrack(score: alphaTab.model.Score, song: Song, track: DrumTra
   });
 }
 
+/** Guitar Pro's section letters: A, B, … Z, AA, AB, … */
+function sectionLetter(n: number): string {
+  return n < 26 ? String.fromCharCode(65 + n) : sectionLetter(Math.floor(n / 26) - 1) + String.fromCharCode(65 + (n % 26));
+}
+
 /** Writes the song as a Guitar Pro 7/8 (.gp) file. */
 export function exportGuitarPro(song: Song): Uint8Array {
   const s = settings();
@@ -662,6 +724,7 @@ export function exportGuitarPro(song: Song): Uint8Array {
   score.title = song.title;
   score.artist = song.artist;
   let previousTempo = -1;
+  let sectionCount = 0;
   song.bars.forEach((bar, i) => {
     const mb = new alphaTab.model.MasterBar();
     mb.timeSignatureNumerator = bar.numerator;
@@ -670,6 +733,12 @@ export function exportGuitarPro(song: Song): Uint8Array {
     if (tempo !== previousTempo) {
       mb.tempoAutomations.push(alphaTab.model.Automation.buildTempoAutomation(false, 0, tempo, 2));
       previousTempo = tempo;
+    }
+    if (bar.section) {
+      const section = new alphaTab.model.Section();
+      section.marker = sectionLetter(sectionCount++);
+      section.text = bar.section;
+      mb.section = section;
     }
     score.addMasterBar(mb);
   });
@@ -682,6 +751,11 @@ export function exportGuitarPro(song: Song): Uint8Array {
       channel += 1;
     }
   }
+  // Bar notes: free text on the first beat of the first track.
+  song.bars.forEach((bar, i) => {
+    const beat = bar.note ? score.tracks[0]?.staves[0]?.bars[i]?.voices[0]?.beats[0] : undefined;
+    if (beat && bar.note) beat.text = bar.note;
+  });
   score.finish(s);
   return new alphaTab.exporter.Gp7Exporter().export(score, s);
 }

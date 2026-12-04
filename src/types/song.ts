@@ -23,8 +23,20 @@ export const DURATIONS: readonly Duration[] = [1, 2, 4, 8, 16, 32];
 export type InstrumentType = 'electric-guitar' | 'acoustic-guitar' | 'bass' | 'synth' | 'drums';
 export type PitchedInstrumentType = Exclude<InstrumentType, 'drums'>;
 
-export const DRUM_NOTES = [36, 38, 42, 46, 48, 45, 41, 49, 51, 52] as const;
+export const DRUM_NOTES = [36, 38, 42, 46, 48, 45, 41, 49, 51, 53, 52] as const;
 export type DrumMidiNote = (typeof DRUM_NOTES)[number];
+
+/** Cymbals that can be choked (grabbed right after the hit): crash, ride and China. */
+export const CHOKEABLE_NOTES: readonly DrumMidiNote[] = [49, 51, 52];
+export function isChokeable(note: number): boolean {
+  return (CHOKEABLE_NOTES as readonly number[]).includes(note);
+}
+
+/** Section markers offered in the editor (any short custom name works too). */
+export const SECTION_NAMES = ['Intro', 'Verse', 'Pre-Chorus', 'Chorus', 'Bridge', 'Breakdown', 'Solo', 'Outro'] as const;
+/** Longest section name and bar note kept. */
+export const SECTION_MAX = 24;
+export const BAR_NOTE_MAX = 60;
 
 export interface Bar {
   index: number;
@@ -32,6 +44,10 @@ export interface Bar {
   denominator: TimeSigDenominator;
   /** Tempo (BPM) taking effect from this bar onwards until the next override. */
   tempoOverride?: number;
+  /** Section marker starting at this bar (Intro, Verse, Chorus…); the section runs until the next marker. */
+  section?: string;
+  /** Short performance note shown on the ruler ("palm mute loosely", "ride bell on 2 and 4"). */
+  note?: string;
 }
 
 /** Bend sizes: ½ step, full step, 1½ steps, or a pre-bend (struck already bent a full step, held). */
@@ -106,6 +122,8 @@ export interface DrumHit {
   midiNote: DrumMidiNote;
   /** 1–127 */
   velocity: number;
+  /** Choked cymbal (crash, ride or China grabbed right after the hit). */
+  choke?: boolean;
 }
 
 export interface OverdriveSettings {

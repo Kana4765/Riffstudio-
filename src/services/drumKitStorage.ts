@@ -10,7 +10,7 @@ import { uid } from '../utils/timing';
  * survive restarts, and it has no 5 MB cap like localStorage.
  */
 
-export const KIT_PIECE_NOTES = [36, 38, 42, 46, 48, 45, 41, 49, 51, 52] as const;
+export const KIT_PIECE_NOTES = [36, 38, 42, 46, 48, 45, 41, 49, 51, 53, 52] as const;
 export type KitPieceNote = (typeof KIT_PIECE_NOTES)[number];
 
 export const KIT_PIECE_NAMES: Record<KitPieceNote, string> = {
@@ -23,6 +23,7 @@ export const KIT_PIECE_NAMES: Record<KitPieceNote, string> = {
   41: 'Floor Tom',
   49: 'Crash',
   51: 'Ride',
+  53: 'Ride Bell',
   52: 'China',
 };
 

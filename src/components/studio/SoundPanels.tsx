@@ -2,7 +2,7 @@ import { Check, CheckCircle2, Library, Loader2, Play, TriangleAlert, Volume2 } f
 import type { ReactNode } from 'react';
 import { DRUM_KITS, builtInKitLabel, type DrumKitStatus } from '../../audio/DrumSampler';
 import { CUSTOM_PRESET, FX_PRESET_NAMES } from '../../constants/presets';
-import type { CustomKitSummary } from '../../services/drumKitStorage';
+import { KIT_PIECE_NOTES, type CustomKitSummary } from '../../services/drumKitStorage';
 import { isBuiltInKit, type BuiltInDrumKitId, type DistortionSettings, type DrumTrack, type FxChainSettings, type OverdriveSettings, type PitchedTrack } from '../../types/song';
 import { Button, Hint, Knob, cx } from '../ui';
 
@@ -127,7 +127,7 @@ function KitStatusLine({ status, custom }: { status: DrumKitStatus; custom: Cust
   if (custom)
     return (
       <span className="flex items-center gap-1.5 text-xs text-mist-400">
-        <CheckCircle2 size={14} className="text-go-400" /> {custom.pieces.length} of 10 pieces are your samples; the rest use {builtInKitLabel(custom.baseKit)}
+        <CheckCircle2 size={14} className="text-go-400" /> {custom.pieces.length} of {KIT_PIECE_NOTES.length} pieces are your samples; the rest use {builtInKitLabel(custom.baseKit)}
       </span>
     );
   if (status.state === 'ready' || status.state === 'machine')

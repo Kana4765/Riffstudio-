@@ -1,4 +1,4 @@
-import { Check, X, type LucideIcon } from 'lucide-react';
+import { Check, Minus, Plus, X, type LucideIcon } from 'lucide-react';
 import {
   useCallback,
   useEffect,
@@ -312,6 +312,95 @@ export function FieldLabel({ children, htmlFor }: { children: ReactNode; htmlFor
 
 export const inputClass =
   'well h-11 w-full rounded-md px-3 text-sm text-zinc-100 ring-1 ring-inset ring-line outline-none placeholder:text-mist-500 focus:ring-brand-500';
+
+interface NumberFieldProps {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+  /** Accessible name of the input ("Tempo (BPM)"). */
+  label: string;
+  /** Step buttons on each side, smallest first (1 → ±1 with icons; larger steps are labelled "−5" / "+5"). */
+  steps?: readonly number[];
+  /** md = 36px (dense popovers on desktop), lg = 44px (touch). */
+  size?: Exclude<ControlSize, 'sm'>;
+  /** Shows a sign on positive values (transpose amounts). */
+  signed?: boolean;
+  testId?: string;
+}
+
+/**
+ * Number entry with step buttons: a recessed digits well that keeps a free-form draft while typing (clamped on
+ * Enter or blur, Esc cancels) between −/+ buttons.
+ */
+export function NumberField({ value, min, max, onChange, label, steps = [1], size = 'lg', signed, testId }: NumberFieldProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const draftRef = useRef<string | null>(null);
+  const setBoth = (v: string | null) => {
+    draftRef.current = v;
+    setDraft(v);
+  };
+  const clampTo = (v: number) => Math.min(max, Math.max(min, Math.round(v)));
+  const commit = () => {
+    const v = draftRef.current;
+    setBoth(null);
+    if (v === null) return;
+    const parsed = Number.parseInt(v, 10);
+    if (Number.isFinite(parsed) && clampTo(parsed) !== value) onChange(clampTo(parsed));
+  };
+  const shown = signed && value > 0 ? `+${value}` : String(value);
+  const stepButton = (d: number) => (
+    <Button
+      key={d}
+      size={size}
+      className={size === 'lg' ? 'digits min-w-11 px-0' : 'digits min-w-9 px-0'}
+      aria-label={`${d > 0 ? 'Increase' : 'Decrease'} ${label} by ${Math.abs(d)}`}
+      disabled={(d < 0 && value <= min) || (d > 0 && value >= max)}
+      onClick={() => {
+        setBoth(null);
+        onChange(clampTo(value + d));
+      }}
+      icon={Math.abs(d) === 1 ? (d > 0 ? Plus : Minus) : undefined}
+    >
+      {Math.abs(d) === 1 ? null : d > 0 ? `+${d}` : `−${Math.abs(d)}`}
+    </Button>
+  );
+  const sorted = [...steps].sort((a, b) => a - b);
+  return (
+    <div className="flex items-center gap-1.5" data-testid={testId}>
+      {[...sorted].reverse().map((s) => stepButton(-s))}
+      <input
+        type="text"
+        inputMode={min < 0 ? 'text' : 'numeric'}
+        aria-label={label}
+        value={draft ?? shown}
+        onFocus={(e) => {
+          setBoth(String(value));
+          e.target.select();
+        }}
+        onChange={(e) => setBoth(e.target.value.replace(min < 0 ? /[^0-9-]/g : /[^0-9]/g, '').slice(0, 4))}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            commit();
+            e.currentTarget.blur();
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            setBoth(null);
+            e.currentTarget.blur();
+          }
+        }}
+        className={cx(
+          'well digits w-full min-w-0 flex-1 rounded-md text-center font-semibold text-zinc-50 ring-1 ring-inset ring-line outline-none focus:ring-brand-500',
+          size === 'lg' ? 'h-11 text-lg' : 'h-9 text-base',
+        )}
+      />
+      {sorted.map((s) => stepButton(s))}
+    </div>
+  );
+}
 
 export const selectClass =
   'hi h-9 rounded-md bg-ink-850 pl-3 text-[13px] text-zinc-100 ring-1 ring-inset ring-line outline-none hover:bg-ink-800 focus:ring-brand-500';

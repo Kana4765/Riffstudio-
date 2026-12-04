@@ -1,10 +1,11 @@
 import { Hand, Minus, Pause, Play, Plus, Repeat, SkipBack, Square, Timer, type LucideIcon } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { TransportState } from '../../audio/AudioEngine';
 import { usePlayheadSelector, type PlayheadPosition } from '../../state/playhead';
 import { MAX_BPM, MAX_NUMERATOR, MIN_BPM, clampBpm, type Song } from '../../types/song';
+import { rampSteps } from '../../utils/songOps';
 import { getBarTempo } from '../../utils/timing';
-import { Button, Popover, Segmented, cx } from '../ui';
+import { Button, Divider, Hint, NumberField, Popover, Segmented, cx } from '../ui';
 
 // ------------------------------------------------------------------------------------------------ transport
 
@@ -115,6 +116,8 @@ interface LcdProps {
   onBpmChange: (bpm: number) => void;
   onSpeedChange: (speed: number) => void;
   onTimeSignature: (numerator: number, denominator: number) => void;
+  /** Tempo changes for the selected bars (shown under the song tempo). */
+  tempoChange?: ReactNode;
   /** Smaller variant for phones. */
   compact?: boolean;
 }
@@ -128,7 +131,7 @@ function LcdCaption({ children }: { children: string }) {
  * Recessed "dark glass" readout: position, tempo, meter and practice speed in one housing, monospaced tabular digits
  * so nothing jitters while playing. Tempo, meter and speed open their editors.
  */
-export function Lcd({ song, selectedBar, speed, onBpmChange, onSpeedChange, onTimeSignature, compact }: LcdProps) {
+export function Lcd({ song, selectedBar, speed, onBpmChange, onSpeedChange, onTimeSignature, tempoChange, compact }: LcdProps) {
   const [tempoAnchor, setTempoAnchor] = useState<'bpm' | 'speed' | null>(null);
   const [sigOpen, setSigOpen] = useState(false);
   const tempoRef = useRef<HTMLButtonElement>(null);
@@ -199,9 +202,11 @@ export function Lcd({ song, selectedBar, speed, onBpmChange, onSpeedChange, onTi
         onClose={() => setTempoAnchor(null)}
         title="Tempo"
         align="center"
-        width={300}
+        width={320}
       >
-        <TempoPanel bpm={song.bpm} speed={speed} onBpmChange={onBpmChange} onSpeedChange={onSpeedChange} />
+        <TempoPanel bpm={song.bpm} speed={speed} onBpmChange={onBpmChange} onSpeedChange={onSpeedChange}>
+          {tempoAnchor === 'bpm' && tempoChange}
+        </TempoPanel>
       </Popover>
       <Popover open={sigOpen} anchorRef={sigRef} onClose={() => setSigOpen(false)} title={`Time signature · bar ${selectedBar + 1}`} align="center" width={300}>
         <TimeSignaturePanel numerator={bar.numerator} denominator={bar.denominator} barNumber={selectedBar + 1} onChange={onTimeSignature} />
@@ -220,13 +225,15 @@ interface TempoPanelProps {
   speed: number;
   onBpmChange: (bpm: number) => void;
   onSpeedChange: (speed: number) => void;
+  /** Extra section between the song tempo and the practice speed (tempo changes). */
+  children?: ReactNode;
 }
 
 /**
  * Song tempo with a free-form draft while typing (so "1" on the way to "140" is never clamped; it is clamped to
  * 30–300 on Enter or blur), ±1/±5 steps, tap tempo and the practice-speed slider.
  */
-export function TempoPanel({ bpm, speed, onBpmChange, onSpeedChange }: TempoPanelProps) {
+export function TempoPanel({ bpm, speed, onBpmChange, onSpeedChange, children }: TempoPanelProps) {
   const [draft, setDraft] = useState<string | null>(null);
   const draftRef = useRef<string | null>(null);
   const taps = useRef<number[]>([]);
@@ -321,6 +328,7 @@ export function TempoPanel({ bpm, speed, onBpmChange, onSpeedChange }: TempoPane
           <Hand size={16} /> Tap tempo
         </button>
       </div>
+      {children}
       <div>
         <div className="mb-1 flex items-center justify-between">
           <span className="micro text-mist-500">Practice speed</span>
@@ -338,6 +346,84 @@ export function TempoPanel({ bpm, speed, onBpmChange, onSpeedChange }: TempoPane
         />
         <p className="mt-1 text-xs text-mist-500">Slows playback down without changing the song.</p>
       </div>
+    </div>
+  );
+}
+
+// ------------------------------------------------------------------------------------------------ tempo changes
+
+interface TempoChangePanelProps {
+  song: Pick<Song, 'bpm' | 'bars'>;
+  /** Selected bars (inclusive). */
+  range: { start: number; end: number };
+  onSetFrom: (barIndex: number, bpm: number) => void;
+  onClear: (barIndex: number) => void;
+  onRamp: (fromBpm: number, toBpm: number) => void;
+  /** 44px controls on phones and tablets. */
+  touch?: boolean;
+}
+
+/**
+ * Tempo from the selected bar onwards, and a per-bar stepped ramp (accelerando / ritardando) across a multi-bar
+ * selection. Used in the tempo popover and the bar menu.
+ */
+export function TempoChangePanel({ song, range, onSetFrom, onClear, onRamp, touch }: TempoChangePanelProps) {
+  const { start, end } = range;
+  const current = getBarTempo(song, start);
+  const multi = end > start;
+  const [bpm, setBpm] = useState(current);
+  const [rampFrom, setRampFrom] = useState(current);
+  const [rampTo, setRampTo] = useState(() => clampBpm(current + 20));
+  useEffect(() => {
+    setBpm(current);
+    setRampFrom(current);
+    setRampTo(clampBpm(current + 20));
+  }, [start, end, current]);
+  const size = touch ? 'lg' : 'md';
+  const hasChange = start > 0 && song.bars[start]?.tempoOverride !== undefined;
+  const steps = rampSteps(start, end, rampFrom, rampTo);
+  const preview = steps.length > 4 ? `${steps.slice(0, 3).join(' → ')} → … → ${steps[steps.length - 1]}` : steps.join(' → ');
+  return (
+    <div className="flex flex-col gap-3" data-testid="tempo-change">
+      <Divider vertical={false} />
+      <div>
+        <div className="mb-2 flex items-baseline justify-between gap-2">
+          <span className="micro text-mist-500">{start === 0 ? 'Tempo from the start' : `Tempo from bar ${start + 1}`}</span>
+          <span className="digits text-[11px] text-mist-400">now {current}</span>
+        </div>
+        <NumberField value={bpm} min={MIN_BPM} max={MAX_BPM} onChange={setBpm} label="Tempo from this bar (BPM)" steps={[1, 5]} size={size} testId="tempo-from-field" />
+        <div className="mt-2 flex gap-1.5">
+          <Button variant="primary" size={size} className="flex-1" testId="tempo-set-from" disabled={bpm === current && !hasChange} onClick={() => onSetFrom(start, bpm)}>
+            {start === 0 ? 'Set song tempo' : `Set from bar ${start + 1}`}
+          </Button>
+          {hasChange && (
+            <Button size={size} testId="tempo-clear" onClick={() => onClear(start)}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </div>
+      {multi && (
+        <div>
+          <div className="micro mb-2 text-mist-500">
+            Ramp · bars {start + 1}–{end + 1}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="mb-1 text-[11px] text-mist-400">Bar {start + 1}</div>
+              <NumberField value={rampFrom} min={MIN_BPM} max={MAX_BPM} onChange={setRampFrom} label="Ramp start tempo (BPM)" size={size} testId="ramp-from" />
+            </div>
+            <div>
+              <div className="mb-1 text-[11px] text-mist-400">Bar {end + 1}</div>
+              <NumberField value={rampTo} min={MIN_BPM} max={MAX_BPM} onChange={setRampTo} label="Ramp end tempo (BPM)" size={size} testId="ramp-to" />
+            </div>
+          </div>
+          <Hint className="digits mt-1.5">{preview}</Hint>
+          <Button size={size} className="mt-2 w-full" testId="tempo-ramp" onClick={() => onRamp(rampFrom, rampTo)}>
+            Ramp across {end - start + 1} bars
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

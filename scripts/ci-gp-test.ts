@@ -4,6 +4,7 @@
  *  2. real Guitar Pro 7/8 files (alphaTab's own test-data, written by Guitar Pro) import, and the result
  *     renders back through alphaTab via our alphaTex generator
  *  3. repeats with alternate endings are written out in the right order
+ *  4. Phase 3: section markers, bar notes, tempo ramps, ride bell and cymbal chokes round-trip
  */
 import * as alphaTab from '@coderline/alphatab';
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -12,7 +13,7 @@ import { TEMPLATES, createBlankProject, createTemplate } from '../src/data/templ
 import { bendTypeOf, isDrumTrack, isPitchedTrack, type Song } from '../src/types/song';
 import { generateAlphaTex } from '../src/utils/alphaTexGenerator';
 import { describeImport, exportGuitarPro, importGuitarPro, looksLikeJsonProject, unrollRepeats } from '../src/utils/guitarPro';
-import { normalizeSong } from '../src/utils/songOps';
+import { harmonizeBars, normalizeSong, rampTempo, setBarLabels, stampGroove } from '../src/utils/songOps';
 import { getBarTempo, layoutBar } from '../src/utils/timing';
 
 let failures = 0;
@@ -27,11 +28,13 @@ const dynLevel = (v: number) => LEVELS.reduce((best, l, i) => (Math.abs(l - v) <
 
 function timeline(song: Song): string[] {
   const out: string[] = [];
-  song.bars.forEach((bar, i) => out.push(`bar${i} ${bar.numerator}/${bar.denominator} @${getBarTempo(song, i)}`));
+  song.bars.forEach((bar, i) =>
+    out.push(`bar${i} ${bar.numerator}/${bar.denominator} @${getBarTempo(song, i)}${bar.section ? ` [${bar.section}]` : ''}${bar.note ? ` "${bar.note}"` : ''}`),
+  );
   song.tracks.forEach((t, ti) => {
     if (isDrumTrack(t)) {
       for (const h of [...t.hits].sort((a, b) => a.barIndex - b.barIndex || a.tickOffset - b.tickOffset || a.midiNote - b.midiNote)) {
-        out.push(`t${ti} drum b${h.barIndex} +${h.tickOffset} n${h.midiNote}`);
+        out.push(`t${ti} drum b${h.barIndex} +${h.tickOffset} n${h.midiNote}${h.choke ? ' choke' : ''}`);
       }
       return;
     }
@@ -112,6 +115,39 @@ const metal = createBlankProject({ title: 'Metal articulations', bpm: 150, numer
     check(beats[8].tap && beats[9].tap, 'alphaTex: tapping');
     check(beats[10].isTremolo && beats[11].isTremolo, 'alphaTex: tremolo picking');
   }
+}
+// Phase 3: sections, bar notes, a tempo ramp, the ride bell, chokes and a harmonized track.
+{
+  let s = createTemplate(TEMPLATES[0].id);
+  s = setBarLabels(s, 0, { section: 'Intro', note: 'let it ring' });
+  s = setBarLabels(s, 1, { section: 'Pre-Chorus' });
+  s = setBarLabels(s, 2, { section: 'Breakdown', note: 'half-time, chug with the kick' });
+  s = rampTempo(s, 0, Math.min(3, s.bars.length - 1), s.bpm, s.bpm + 30);
+  const d = s.tracks.find(isDrumTrack);
+  if (d) {
+    const grooved = stampGroove(d, s.bars, 2, 2, 'skank');
+    d.hits = [
+      ...grooved.hits,
+      { id: 'ck1', barIndex: 0, tickOffset: 0, midiNote: 49, velocity: 120, choke: true },
+      { id: 'ck2', barIndex: 1, tickOffset: 0, midiNote: 52, velocity: 120, choke: true },
+      { id: 'ck3', barIndex: 1, tickOffset: 960, midiNote: 51, velocity: 100, choke: true },
+    ].filter((h, i, all) => all.findIndex((x) => x.barIndex === h.barIndex && x.tickOffset === h.tickOffset && x.midiNote === h.midiNote) === i);
+  }
+  const src = s.tracks.find(isPitchedTrack);
+  const other = s.tracks.filter(isPitchedTrack)[1];
+  if (src && other) s = harmonizeBars(s, { sourceId: src.id, targetId: other.id, start: 0, end: 1, interval: 3, direction: 'up', key: 4, scale: 'minor' }).song;
+  songs.push(['phase 3 markers, ramps, bell, chokes', s]);
+  // The sections and notes reach the notation.
+  if (src) {
+    const score = alphaTab.importer.ScoreLoader.loadAlphaTex(generateAlphaTex(s, src).tex, new alphaTab.Settings());
+    check(score.masterBars[2].section?.text === 'Breakdown', `alphaTex: section marker (${score.masterBars[2].section?.text})`);
+    check(score.tracks[0].staves[0].bars[0].voices[0].beats[0].text === 'let it ring', 'alphaTex: bar note as beat text');
+  }
+  const gp = importGuitarPro(exportGuitarPro(s), 'p3.gp').song;
+  check(gp.bars.map((b) => b.section ?? '').join('|').startsWith('Intro|Pre-Chorus|Breakdown'), 'Guitar Pro: section markers come back');
+  const bell = gp.tracks.find(isDrumTrack)?.hits.filter((h) => h.midiNote === 53).length ?? 0;
+  check(bell > 0, `Guitar Pro: ride bell hits come back (${bell})`);
+  check((gp.tracks.find(isDrumTrack)?.hits.filter((h) => h.choke).length ?? 0) === 3, 'Guitar Pro: crash, China and ride chokes come back');
 }
 // Projects saved before bend sizes stored `bend: true`: they load as a full-step bend.
 {

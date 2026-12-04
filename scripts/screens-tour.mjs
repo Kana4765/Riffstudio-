@@ -7,6 +7,23 @@ export default ({ waitTab }) => {
     await id(page, 'template-full-band');
     await page.waitForTimeout(600);
   };
+  const rulerBar = (page, n, modifiers) => page.locator('[data-testid="ruler"] button[title^="Bar "]').nth(n - 1).click({ timeout: 5000, modifiers });
+  const button = (page, name) => page.getByRole('button', { name, exact: true }).first().click({ timeout: 5000 });
+  /** Section markers on bars 1, 3 and 5 plus a note on bar 3, through the bar menu. */
+  const markSections = async (page) => {
+    for (const [bar, name] of [[1, 'Intro'], [3, 'Verse'], [5, 'Chorus']]) {
+      await esc(page);
+      await rulerBar(page, bar);
+      await id(page, 'bar-menu');
+      await id(page, 'bar-section');
+      await button(page, `Section ${name}`);
+      if (bar === 3) {
+        await page.getByTestId('bar-note').fill('palm mute loosely');
+        await id(page, 'bar-note-save');
+      }
+    }
+    await esc(page);
+  };
   return {
     phone: [
       ['home', async () => {}],
@@ -16,12 +33,34 @@ export default ({ waitTab }) => {
         await openBand(page);
       }],
       ['bar-menu', async (page) => id(page, 'bar-menu')],
+      ['bar-tempo', async (page) => id(page, 'bar-tempo')],
+      ['section-panel', async (page) => {
+        await id(page, 'bar-menu-back');
+        await id(page, 'bar-section');
+        await button(page, 'Section Intro');
+      }],
+      ['ruler-sections', markSections],
+      ['sections-menu', async (page) => id(page, 'sections-menu')],
       ['editor', async (page) => {
         await esc(page);
         await id(page, 'tab-edit');
         await waitTab(page);
       }],
-      ['tuning-editor', customTuning],
+      ['transpose', async (page) => {
+        await id(page, 'bar-menu');
+        await id(page, 'bar-transpose');
+        await button(page, 'Increase Semitones by 1');
+        await button(page, 'Increase Semitones by 1');
+      }],
+      ['harmonize', async (page) => {
+        await esc(page);
+        await id(page, 'bar-menu');
+        await id(page, 'bar-harmonize');
+      }],
+      ['tuning-editor', async (page) => {
+        await esc(page);
+        await customTuning(page);
+      }],
       ['sound', async (page) => {
         await esc(page);
         await id(page, 'tab-sound');
@@ -38,6 +77,15 @@ export default ({ waitTab }) => {
         await id(page, 'track-name-Drums');
       }],
       ['drums-editor', async (page) => id(page, 'tab-edit')],
+      ['groove-menu', async (page) => id(page, 'groove-menu')],
+      ['drums-groove-chokes', async (page) => {
+        await id(page, 'groove-skank');
+        await id(page, 'choke-mode');
+        const crash = page.locator('.drum-cell span[title^="Crash · "]').first();
+        await crash.scrollIntoViewIfNeeded();
+        const box = await crash.boundingBox();
+        if (box) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+      }],
       ['kit-picker', async (page) => id(page, 'tab-sound')],
       ['kit-manager', async (page) => id(page, 'manage-kits')],
       ['add-track', async (page) => {
@@ -84,6 +132,43 @@ export default ({ waitTab }) => {
         await waitTab(page);
       }],
       ['tempo', async (page) => id(page, 'tempo-button')],
+      ['bar-tempo', async (page) => {
+        await esc(page);
+        await rulerBar(page, 3);
+        await id(page, 'bar-menu');
+        await id(page, 'bar-tempo');
+      }],
+      ['section-panel', async (page) => {
+        await id(page, 'bar-menu-back');
+        await id(page, 'bar-section');
+      }],
+      ['ruler-sections', markSections],
+      ['tempo-ramp', async (page) => {
+        await rulerBar(page, 5);
+        await rulerBar(page, 8, ['Shift']);
+        await id(page, 'tempo-button');
+      }],
+      ['tempo-ramped', async (page) => {
+        await id(page, 'tempo-ramp');
+        await esc(page);
+      }],
+      ['sections-menu', async (page) => {
+        await rulerBar(page, 3);
+        await id(page, 'sections-menu');
+      }],
+      ['transpose', async (page) => {
+        await esc(page);
+        await id(page, 'track-name-Rhythm Guitar L');
+        await id(page, 'bar-menu');
+        await id(page, 'bar-transpose');
+        await button(page, 'Increase Semitones by 1');
+        await button(page, 'Increase Semitones by 1');
+      }],
+      ['harmonize', async (page) => {
+        await esc(page);
+        await id(page, 'bar-menu');
+        await id(page, 'bar-harmonize');
+      }],
       ['sound', async (page) => {
         await esc(page);
         await id(page, 'lower-sound');
@@ -92,6 +177,15 @@ export default ({ waitTab }) => {
       ['drums', async (page) => {
         await id(page, 'track-name-Drums');
         await id(page, 'lower-edit');
+      }],
+      ['groove-menu', async (page) => id(page, 'groove-menu')],
+      ['drums-groove-chokes', async (page) => {
+        await id(page, 'groove-skank');
+        await id(page, 'choke-mode');
+        const crash = page.locator('.drum-cell span[title^="Crash · "]').first();
+        await crash.scrollIntoViewIfNeeded();
+        const box = await crash.boundingBox();
+        if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       }],
       ['kit-picker', async (page) => id(page, 'lower-sound')],
       ['kit-manager', async (page) => id(page, 'manage-kits')],

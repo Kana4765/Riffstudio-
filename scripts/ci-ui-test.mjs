@@ -58,6 +58,8 @@ const hasTabText = (page, text) =>
     .catch(() => false);
 const rulerBars = (page) => page.locator('[data-testid="arrangement"] button[title^="Bar "]').count();
 const drumHits = (page) => page.locator('.drum-cell span').count();
+const rulerBar = (page, n, modifiers) => page.locator('[data-testid="ruler"] button[title^="Bar "]').nth(n - 1).click({ modifiers });
+const toastText = (page) => page.getByRole('status').innerText().catch(() => '');
 
 async function step(name, fn) {
   try {
@@ -229,6 +231,84 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     void ruler;
   });
 
+  await step('tempo from a bar, and a ramp', async () => {
+    await rulerBar(page, 3);
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-tempo').click();
+    const field = page.getByLabel('Tempo from this bar (BPM)', { exact: true });
+    await field.fill('170');
+    await field.press('Enter');
+    await page.getByTestId('tempo-set-from').click();
+    check((await page.getByTestId('ruler').innerText()).includes('♩170'), 'Set tempo from bar 3 marks the ruler (♩170)');
+    check((await page.getByTestId('tempo-button').innerText()).includes('170'), 'the LCD shows the tempo of the selected bar');
+    await rulerBar(page, 4);
+    await rulerBar(page, 6, ['Shift']);
+    await page.getByTestId('tempo-button').click();
+    check(await page.getByTestId('tempo-ramp').isVisible(), 'with bars 4–6 selected the tempo popover offers a ramp');
+    await page.getByLabel('Ramp end tempo (BPM)', { exact: true }).fill('200');
+    await page.getByLabel('Ramp end tempo (BPM)', { exact: true }).press('Enter');
+    await page.getByTestId('tempo-ramp').click();
+    await page.keyboard.press('Escape');
+    const marks = ((await page.getByTestId('ruler').innerText()).match(/♩\d+/g) ?? []).join(' ');
+    check(marks.includes('♩185') && marks.includes('♩200'), `the ramp steps once per bar (${marks})`);
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    check(!(await page.getByTestId('ruler').innerText()).includes('♩'), 'undo removes the ramp and the tempo change');
+  });
+
+  await step('section markers and notes', async () => {
+    await rulerBar(page, 1);
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-section').click();
+    await page.getByRole('button', { name: 'Section Intro', exact: true }).click();
+    await page.keyboard.press('Escape');
+    check((await page.getByTestId('section-flag-0').innerText()).toLowerCase().includes('intro'), 'a section marker appears on the ruler');
+    await rulerBar(page, 3);
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-section').click();
+    await page.getByTestId('section-custom').fill('Gallop');
+    await page.getByTestId('section-custom').press('Enter');
+    await page.getByTestId('bar-note').fill('palm mute loosely');
+    await page.getByTestId('bar-note-save').click();
+    await page.keyboard.press('Escape');
+    check((await page.getByTestId('section-flag-1').innerText()).toLowerCase().includes('gallop'), 'a custom section name works');
+    check((await page.getByTestId('bar-note-2').innerText()).includes('palm mute'), 'the bar note shows on the ruler');
+    await page.getByTestId('section-flag-0').click();
+    check(/Bars 1–2/.test(await page.getByTestId('bar-menu').first().innerText()), 'one click on a section selects its bars');
+    const before = await rulerBars(page);
+    await page.getByTestId('sections-menu').click();
+    await page.getByTestId('sections-duplicate').click();
+    check((await rulerBars(page)) === before + 2 && (await page.getByTestId('section-flag-1').innerText()).toLowerCase().includes('intro'), 'Duplicate Intro inserts a copy of the section');
+    await page.getByTestId('sections-menu').click();
+    await page.getByTestId('sections-item-2').click();
+    check(/Bars 5–/.test(await page.getByTestId('bar-menu').first().innerText()), 'the Sections menu jumps to and selects a section');
+    for (let i = 0; i < 4; i++) await page.keyboard.press('Control+z');
+    check((await rulerBars(page)) === before && (await page.locator('[data-testid^="section-flag-"]').count()) === 0, 'undo removes the markers, the note and the copy');
+  });
+
+  await step('transpose and harmonize', async () => {
+    await page.getByTestId('track-name-Rhythm Guitar L').click();
+    await rulerBar(page, 1);
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-transpose').click();
+    check(await page.getByTestId('transpose-dialog').isVisible(), 'Transpose… opens the transpose dialog');
+    await page.getByRole('button', { name: 'Increase Semitones by 1' }).click();
+    await page.getByRole('button', { name: 'Increase Semitones by 1' }).click();
+    await page.getByTestId('transpose-apply').click();
+    check((await toastText(page)).includes('Transposed Rhythm Guitar L in bar 1 +2'), `transpose reports what it did (${await toastText(page)})`);
+    await page.keyboard.press('Control+z');
+    const tracks = await page.locator('[data-testid^="track-name-"]').count();
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-harmonize').click();
+    check(await page.getByTestId('harmonize-dialog').isVisible(), 'Harmonize… opens the harmonizer');
+    await page.getByTestId('harmony-target').selectOption('__new__');
+    await page.getByTestId('harmonize-apply').click();
+    check((await page.locator('[data-testid^="track-name-"]').count()) === tracks + 1 && (await page.getByTestId('track-name-Rhythm Guitar L Harmony').count()) === 1, 'harmonizing into a new track adds "Rhythm Guitar L Harmony"');
+    check(/Harmony on .*: \d+ notes/.test(await toastText(page)), `the harmonizer reports the notes written (${await toastText(page)})`);
+    await page.keyboard.press('Control+z');
+    check((await page.locator('[data-testid^="track-name-"]').count()) === tracks, 'undo removes the harmony track');
+  });
+
   await step('add and delete a track', async () => {
     await page.getByTestId('add-track').click();
     await page.getByRole('radio', { name: /Bass/ }).click();
@@ -263,6 +343,22 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     check((await drumHits(page)) === before + 1, `clicking an empty grid cell adds a hit (${before} → ${await drumHits(page)})`);
     await page.keyboard.press('Control+z');
     check((await drumHits(page)) === before, 'undo removes it');
+    check(await page.getByRole('button', { name: 'Play Ride Bell' }).isVisible(), 'the grid has a Ride Bell row');
+    await page.getByTestId('groove-menu').click();
+    await page.getByTestId('groove-blast').click();
+    check((await toastText(page)).startsWith('Blast Beat on bar'), `the groove menu stamps a blast beat (${await toastText(page)})`);
+    await page.getByTestId('choke-mode').click();
+    const crash = page.locator('.drum-cell span[title^="Crash · "]').first();
+    await crash.scrollIntoViewIfNeeded();
+    const box = await crash.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    check((await page.locator('[data-choke]').count()) === 1 && (await crash.getAttribute('title')).includes('choked'), 'choke mode chokes a crash hit');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    check((await page.locator('[data-choke]').count()) === 0, 'a second tap un-chokes it');
+    await page.getByTestId('choke-mode').click();
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
     await page.getByTestId('lower-sound').click();
     await page.getByTestId('kit-metal').click();
     check((await page.getByTestId('kit-metal').getAttribute('aria-pressed')) === 'true', 'choosing the Metal kit selects it');
@@ -353,12 +449,31 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     check(keypad && keypad.width <= 412, 'the keypad fits the phone width');
   });
 
+  await step('phone: section marker and transpose', async () => {
+    await page.getByTestId('bar-menu').first().tap();
+    await page.getByTestId('bar-section').tap();
+    await page.getByRole('button', { name: 'Section Chorus', exact: true }).tap();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('bar-menu').first().tap();
+    await page.getByTestId('bar-transpose').tap();
+    check(await page.getByTestId('transpose-dialog').isVisible(), 'Transpose opens as a sheet');
+    const minus = await page.getByRole('button', { name: 'Decrease Semitones by 1' }).boundingBox();
+    check(!!minus && Math.min(minus.width, minus.height) >= 40, 'its step buttons are touch-sized');
+    await page.getByRole('button', { name: 'Increase Semitones by 12' }).tap();
+    await page.getByTestId('transpose-apply').tap();
+    check((await toastText(page)).includes('+12'), 'transposing up an octave from the phone');
+    await page.getByTestId('tab-tracks').tap();
+    check((await page.getByTestId('section-flag-0').innerText()).toLowerCase().includes('chorus'), 'the section shows on the Tracks ruler');
+    await page.getByTestId('tab-edit').tap();
+  });
+
   await step('more menu and sheets', async () => {
     await page.getByTestId('more-menu').tap();
     check(await page.getByTestId('export-gp').isVisible(), 'the More menu shows the export options');
     await page.getByRole('button', { name: 'Close More' }).tap();
     await page.getByTestId('tempo-button').tap();
     check(await page.getByTestId('bpm-input').isVisible(), 'the tempo display opens the tempo sheet');
+    check(await page.getByTestId('tempo-set-from').isVisible(), 'the tempo sheet can set a tempo change from the selected bar');
     await page.getByRole('button', { name: 'Close Tempo' }).tap();
   });
 

@@ -1,10 +1,11 @@
-import { Copy, MoreHorizontal, Palette, Pencil, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Copy, CopyPlus, Flag, MoreHorizontal, Palette, Pencil, Plus, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, type MouseEvent, type ReactNode } from 'react';
 import { DRUM_VOICES } from '../../constants/presets';
 import { usePlayheadSelector, type PlayheadPosition } from '../../state/playhead';
 import { isDrumTrack, type Bar, type Song, type Track } from '../../types/song';
+import { listSections, type SongSection } from '../../utils/songOps';
 import { barTicks, beatTicks } from '../../utils/timing';
-import { IconButton, MenuButton, cx } from '../ui';
+import { IconButton, MenuButton, cx, type MenuEntry } from '../ui';
 import { InstrumentIcon, trackSubtitle, trackTag } from './trackInfo';
 
 export const ZOOM_LEVELS = [10, 14, 18, 24, 32, 44] as const;
@@ -35,8 +36,18 @@ interface ArrangementProps {
   onDelete: (id: string) => void;
   onAddTrack: () => void;
   onAddBarAtEnd: () => void;
+  /** Click on a section in the ruler or the Sections menu: select its bars. */
+  onSelectSection: (section: SongSection) => void;
+  onDuplicateSection: (section: SongSection) => void;
   /** Extra controls on the left of the header row (e.g. the bar menu). */
   toolbar?: ReactNode;
+}
+
+/** Height of the ruler's section / note lane (only shown once the song has a marker or a note). */
+export const LABEL_LANE_H = 18;
+
+export function hasBarLabels(bars: readonly Bar[]): boolean {
+  return bars.some((b) => b.section || b.note);
 }
 
 const DRUM_ROW = new Map<number, number>(DRUM_VOICES.map((v, i) => [v.note, i]));
@@ -180,7 +191,9 @@ export function Arrangement(props: ArrangementProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerW = compact ? 148 : 252;
   const laneH = compact ? 60 : touch ? 60 : 52;
-  const rulerH = touch ? 36 : 30;
+  const sections = useMemo(() => listSections(song.bars), [song.bars]);
+  const labelH = hasBarLabels(song.bars) ? LABEL_LANE_H : 0;
+  const rulerH = (touch ? 36 : 30) + labelH;
   const quarterPx = ZOOM_LEVELS[Math.max(0, Math.min(ZOOM_LEVELS.length - 1, zoom))];
   const g = useMemo(() => geometry(song.bars, quarterPx), [song.bars, quarterPx]);
   const contentH = rulerH + song.tracks.length * laneH + laneH;
@@ -230,6 +243,25 @@ export function Arrangement(props: ArrangementProps) {
     else props.onSelect(trackId, bar);
   };
 
+  const current = sections.find((s) => selectedBar >= s.start && selectedBar <= s.end);
+  const sectionItems: MenuEntry[] = sections.length
+    ? [
+        { heading: 'Jump to and select' },
+        ...sections.map(
+          (s, i): MenuEntry => ({
+            label: s.name,
+            hint: s.start === s.end ? `${s.start + 1}` : `${s.start + 1}–${s.end + 1}`,
+            checked: selection.start === s.start && selection.end === s.end,
+            onSelect: () => props.onSelectSection(s),
+            testId: `sections-item-${i}`,
+          }),
+        ),
+        ...(current
+          ? ([{ separator: true }, { label: `Duplicate ${current.name}`, icon: CopyPlus, onSelect: () => props.onDuplicateSection(current), testId: 'sections-duplicate' }] as MenuEntry[])
+          : []),
+      ]
+    : [{ heading: 'No sections yet' }, { label: 'Add one from the bar menu: Section marker & note', disabled: true, onSelect: () => undefined }];
+
   const zoomControls = (
     <div className="flex items-center">
       <IconButton icon={ZoomOut} label="Zoom out" size="sm" disabled={zoom <= 0} onClick={() => props.onZoom(zoom - 1)} />
@@ -244,6 +276,7 @@ export function Arrangement(props: ArrangementProps) {
         <span className="digits text-[11px] text-mist-500">{song.tracks.length}</span>
         <div className="flex-1" />
         {props.toolbar}
+        <MenuButton label="Sections" icon={Flag} items={sectionItems} size={touch ? 'lg' : 'sm'} testId="sections-menu" />
         {zoomControls}
       </div>
       <div ref={scrollRef} className="touch-pan relative min-h-0 flex-1 overflow-auto overscroll-contain" data-testid="arrangement">
@@ -282,6 +315,29 @@ export function Arrangement(props: ArrangementProps) {
                 rulerDrag.current = null;
               }}
             >
+              {labelH > 0 &&
+                sections.map((s, i) => {
+                  const x = g.starts[s.start];
+                  const w = g.starts[s.end] + g.widths[s.end] - x;
+                  const on = selection.start === s.start && selection.end === s.end;
+                  return (
+                    <button
+                      key={`${s.start}-${s.name}`}
+                      type="button"
+                      data-no-drag
+                      data-testid={`section-flag-${i}`}
+                      title={`${s.name} · bars ${s.start + 1}–${s.end + 1} · click to select`}
+                      onClick={() => props.onSelectSection(s)}
+                      className={cx(
+                        'absolute top-0 flex items-center overflow-hidden border-l-2 border-brand-500 px-1 text-left text-[10px] font-semibold tracking-wide whitespace-nowrap uppercase',
+                        on ? 'bg-brand-500/25 text-brand-300' : 'bg-brand-500/[0.08] text-brand-400 hover:bg-brand-500/15',
+                      )}
+                      style={{ left: x, width: w, height: labelH - 2 }}
+                    >
+                      {s.name}
+                    </button>
+                  );
+                })}
               {song.bars.map((bar, i) => {
                 const prev = song.bars[i - 1];
                 const sigChange = !prev || prev.numerator !== bar.numerator || prev.denominator !== bar.denominator;
@@ -294,18 +350,23 @@ export function Arrangement(props: ArrangementProps) {
                     onClick={(e) => {
                       if (e.detail === 0) props.onSelectBar(i);
                     }}
-                    title={`Bar ${i + 1} · ${bar.numerator}/${bar.denominator}${bar.tempoOverride ? ` · ${bar.tempoOverride} BPM` : ''}`}
+                    title={`Bar ${i + 1} · ${bar.numerator}/${bar.denominator}${bar.tempoOverride ? ` · ${bar.tempoOverride} BPM` : ''}${bar.note ? ` · ${bar.note}` : ''}`}
                     className={cx(
-                      'absolute top-0 flex h-full items-end gap-1 border-l px-1 pb-1 text-left',
+                      'absolute bottom-0 flex items-end gap-1 overflow-hidden border-l px-1 pb-1 text-left',
                       selected ? 'border-brand-500 text-zinc-50' : 'border-line text-mist-500 hover:text-zinc-100',
                     )}
-                    style={{ left: g.starts[i], width: g.widths[i] }}
+                    style={{ left: g.starts[i], width: g.widths[i], top: labelH }}
                   >
                     {selected && loop && <span className="absolute inset-x-0 top-0 h-1.5 bg-brand-500" aria-label="Looping" />}
                     {selected && !loop && <span className="absolute inset-x-0 top-0 h-1 bg-brand-500/50" />}
                     <span className={cx('digits text-[11px]', selected && 'font-semibold')}>{i + 1}</span>
                     {sigChange && g.widths[i] >= 40 && <span className="digits text-[10px] text-mist-500">{`${bar.numerator}/${bar.denominator}`}</span>}
                     {bar.tempoOverride !== undefined && g.widths[i] >= 64 && <span className="digits text-[10px] text-brand-400">♩{bar.tempoOverride}</span>}
+                    {bar.note && (
+                      <span className="min-w-0 truncate text-[10px] text-warn-300" data-testid={`bar-note-${i}`}>
+                        {g.widths[i] >= 56 ? bar.note : '•'}
+                      </span>
+                    )}
                   </button>
                 );
               })}

@@ -9,7 +9,10 @@ import {
 } from '../constants/presets';
 import {
   bendTypeOf,
+  BAR_NOTE_MAX,
   DRUM_NOTES,
+  isChokeable,
+  SECTION_MAX,
   DURATIONS,
   MAX_BPM,
   isBuiltInKit,
@@ -18,6 +21,9 @@ import {
   MIN_BPM,
   DENOMINATORS,
   MAX_NUMERATOR,
+  PPQ,
+  clampBpm,
+  isPitchedTrack,
   type Bar,
   type DrumHit,
   type DrumMidiNote,
@@ -34,7 +40,7 @@ import {
   type TimeSigNumerator,
   type Track,
 } from '../types/song';
-import { barTicks, clamp, uid } from './timing';
+import { barTicks, clamp, getBarTempo, notePitch, uid } from './timing';
 
 export interface NewTrackOptions {
   instrumentType: InstrumentType;
@@ -93,7 +99,13 @@ export function deleteBar(song: Song, barIndex: number): Song {
     );
     return { ...song, tracks };
   }
-  const bars = reindexBars(song.bars.filter((b) => b.index !== barIndex));
+  // Deleting the first bar of a section moves its marker to the next bar (unless that bar starts a section).
+  const removed = song.bars[barIndex];
+  const bars = reindexBars(
+    song.bars
+      .filter((b) => b.index !== barIndex)
+      .map((b) => (removed?.section && b.index === barIndex + 1 && !b.section ? { ...b, section: removed.section } : b)),
+  );
   const tracks = song.tracks.map((t): Track => {
     if (t.instrumentType === 'drums') {
       return {
@@ -226,7 +238,18 @@ function normalizeBar(v: unknown, index: number): Bar {
   if (typeof r.tempoOverride === 'number' && r.tempoOverride >= MIN_BPM && r.tempoOverride <= MAX_BPM) {
     bar.tempoOverride = r.tempoOverride;
   }
+  const section = cleanLabel(r.section, SECTION_MAX);
+  if (section) bar.section = section;
+  const note = cleanLabel(r.note, BAR_NOTE_MAX);
+  if (note) bar.note = note;
   return bar;
+}
+
+/** Trims and shortens a section name or bar note; empty text means none. */
+export function cleanLabel(v: unknown, max: number): string | undefined {
+  if (typeof v !== 'string') return undefined;
+  const t = v.replace(/\s+/g, ' ').trim().slice(0, max).trim();
+  return t || undefined;
 }
 
 function normalizeNote(v: unknown, strings: number): TabNote | null {
@@ -309,6 +332,7 @@ function normalizeHit(v: unknown, bars: Bar[]): DrumHit | null {
     tickOffset,
     midiNote: midiNote as DrumMidiNote,
     velocity: Math.round(num(v.velocity, 100, 1, 127)),
+    ...(v.choke === true && isChokeable(midiNote) ? { choke: true } : {}),
   };
 }
 
@@ -534,6 +558,8 @@ export function pasteBars(song: Song, clip: BarClipboard, at: number, mode: 'rep
         const src = clip.bars[b.index - from];
         const bar: Bar = { index: b.index, numerator: src.numerator, denominator: src.denominator };
         if (src.tempoOverride !== undefined) bar.tempoOverride = src.tempoOverride;
+        if (src.section) bar.section = src.section;
+        if (src.note) bar.note = src.note;
         return bar;
       }),
     };
@@ -581,4 +607,366 @@ export function deleteBars(song: Song, start: number, end: number): Song {
   let next = song;
   for (let i = to; i >= from; i--) next = deleteBar(next, i);
   return next;
+}
+
+// ------------------------------------------------------------------------------------------------ tempo changes
+
+function withoutTempo(bar: Bar): Bar {
+  const { tempoOverride: _t, ...rest } = bar;
+  void _t;
+  return rest;
+}
+
+/**
+ * Sets the tempo from `barIndex` onwards (until the next change). Bar 1 sets the song tempo. A change that equals
+ * the tempo already in effect is removed rather than stored.
+ */
+export function setTempoFromBar(song: Song, barIndex: number, bpm: number): Song {
+  const value = clampBpm(bpm);
+  if (barIndex <= 0) return { ...song, bpm: value, bars: song.bars.map((b, i) => (i === 0 && b.tempoOverride !== undefined ? withoutTempo(b) : b)) };
+  if (!song.bars[barIndex]) return song;
+  const before = getBarTempo(song, barIndex - 1);
+  return { ...song, bars: song.bars.map((b, i) => (i !== barIndex ? b : value === before ? withoutTempo(b) : { ...b, tempoOverride: value })) };
+}
+
+/** Removes the tempo change at `barIndex` (the bar then follows the tempo before it). */
+export function clearTempoChange(song: Song, barIndex: number): Song {
+  return { ...song, bars: song.bars.map((b, i) => (i === barIndex && b.tempoOverride !== undefined ? withoutTempo(b) : b)) };
+}
+
+/** Tempo of each bar of a ramp from `fromBpm` (first bar) to `toBpm` (last bar), one step per bar. */
+export function rampSteps(start: number, end: number, fromBpm: number, toBpm: number): number[] {
+  const n = Math.max(0, end - start);
+  return Array.from({ length: n + 1 }, (_, k) => clampBpm(n === 0 ? toBpm : fromBpm + ((toBpm - fromBpm) * k) / n));
+}
+
+/** Accelerando / ritardando: steps the tempo once per bar from `fromBpm` at `start` to `toBpm` at `end`, then holds it. */
+export function rampTempo(song: Song, start: number, end: number, fromBpm: number, toBpm: number): Song {
+  const a = Math.max(0, Math.min(start, end));
+  const b = Math.min(song.bars.length - 1, Math.max(start, end));
+  const steps = rampSteps(a, b, fromBpm, toBpm);
+  let next = song;
+  steps.forEach((bpm, k) => (next = setTempoFromBar(next, a + k, bpm)));
+  return next;
+}
+
+// ------------------------------------------------------------------------------------------------ sections & notes
+
+export interface SongSection {
+  name: string;
+  /** First and last bar (inclusive). */
+  start: number;
+  end: number;
+}
+
+/** Sections in song order: each runs from its marker to the bar before the next marker (or the end of the song). */
+export function listSections(bars: readonly Bar[]): SongSection[] {
+  const out: SongSection[] = [];
+  bars.forEach((bar, i) => {
+    if (!bar.section) return;
+    if (out.length) out[out.length - 1].end = i - 1;
+    out.push({ name: bar.section, start: i, end: bars.length - 1 });
+  });
+  return out;
+}
+
+/** The section containing `barIndex`, if any. */
+export function sectionAt(bars: readonly Bar[], barIndex: number): SongSection | null {
+  return listSections(bars).find((s) => barIndex >= s.start && barIndex <= s.end) ?? null;
+}
+
+/** Sets or removes (`null` or empty text) the section marker and/or the performance note of a bar. */
+export function setBarLabels(song: Song, barIndex: number, labels: { section?: string | null; note?: string | null }): Song {
+  if (!song.bars[barIndex]) return song;
+  return {
+    ...song,
+    bars: song.bars.map((b, i) => {
+      if (i !== barIndex) return b;
+      const { section: oldSection, note: oldNote, ...rest } = b;
+      const section = labels.section === undefined ? oldSection : cleanLabel(labels.section, SECTION_MAX);
+      const note = labels.note === undefined ? oldNote : cleanLabel(labels.note, BAR_NOTE_MAX);
+      return { ...rest, ...(section ? { section } : {}), ...(note ? { note } : {}) };
+    }),
+  };
+}
+
+/** Inserts a copy of bars `start`..`end` (every track, meters, tempo changes and markers) right after them. */
+export function duplicateBars(song: Song, start: number, end: number): PasteResult {
+  const to = Math.max(start, end);
+  return pasteBars(song, copyBars(song, start, end), to + 1, 'insert');
+}
+
+// ------------------------------------------------------------------------------------------------ transpose
+
+export interface PitchEditResult {
+  song: Song;
+  /** Notes written. */
+  notes: number;
+  /** Notes that had no playable position (fret 0–24 on a free string) and were left out. */
+  dropped: number;
+}
+
+/**
+ * Places a pitch on a track: the string whose fret is closest to `refFret`, preferring `prefString` on a tie.
+ * Strings in `used` are taken. Returns null when no string can play it within frets 0–24.
+ */
+export function placePitch(tuning: readonly number[], pitch: number, used: ReadonlySet<number>, refFret: number, prefString: number): { stringIndex: number; fret: number } | null {
+  let best: { stringIndex: number; fret: number; score: number } | null = null;
+  tuning.forEach((open, i) => {
+    const stringIndex = i + 1;
+    const fret = pitch - open;
+    if (fret < 0 || fret > 24 || used.has(stringIndex)) return;
+    // Stay near the original hand position, then on the same string, and lean toward the low frets.
+    const score = Math.abs(fret - refFret) + (stringIndex === prefString ? 0 : 0.5) + fret * 0.01;
+    if (!best || score < best.score) best = { stringIndex, fret, score };
+  });
+  const found = best as { stringIndex: number; fret: number } | null;
+  return found ? { stringIndex: found.stringIndex, fret: found.fret } : null;
+}
+
+/** Notes of one beat shifted by `semis`: same string when the fret allows, otherwise the nearest playable string. */
+function transposeNotes(track: PitchedTrack, notes: TabNote[], semis: number): { notes: TabNote[]; dropped: number } {
+  const out: TabNote[] = [];
+  const used = new Set<number>();
+  const later: TabNote[] = [];
+  for (const n of notes) {
+    const fret = n.fret + semis;
+    if (n.dead) {
+      out.push({ ...n });
+      used.add(n.stringIndex);
+    } else if (fret >= 0 && fret <= 24) {
+      out.push({ ...n, fret });
+      used.add(n.stringIndex);
+    } else later.push(n);
+  }
+  let dropped = 0;
+  for (const n of later) {
+    const spot = placePitch(track.tuning, notePitch(track, n) + semis, used, Math.max(0, Math.min(24, n.fret + semis)), n.stringIndex);
+    if (!spot) {
+      dropped += 1;
+      continue;
+    }
+    used.add(spot.stringIndex);
+    const moved: TabNote = { ...n, ...spot };
+    // A tie can't continue onto another string.
+    if (moved.tied) delete moved.tied;
+    out.push(moved);
+  }
+  return { notes: out.sort((a, b) => a.stringIndex - b.stringIndex), dropped };
+}
+
+/** Transposes bars `start`..`end` of the given pitched tracks by `semitones` (drum tracks are left alone). */
+export function transposeBars(song: Song, trackIds: readonly string[], start: number, end: number, semitones: number): PitchEditResult {
+  const from = Math.min(start, end);
+  const to = Math.max(start, end);
+  const semis = Math.round(semitones);
+  let notes = 0;
+  let dropped = 0;
+  if (semis === 0) return { song, notes, dropped };
+  const tracks = song.tracks.map((t): Track => {
+    if (!trackIds.includes(t.id) || !isPitchedTrack(t)) return t;
+    return {
+      ...t,
+      beats: t.beats.map((b) => {
+        if (b.barIndex < from || b.barIndex > to || b.isRest || b.notes.length === 0) return b;
+        const r = transposeNotes(t, b.notes, semis);
+        notes += r.notes.length;
+        dropped += r.dropped;
+        return { ...b, notes: r.notes };
+      }),
+    };
+  });
+  return { song: { ...song, tracks }, notes, dropped };
+}
+
+// ------------------------------------------------------------------------------------------------ harmonizer
+
+export type ScaleName = 'major' | 'minor' | 'harmonicMinor' | 'dorian' | 'phrygian' | 'phrygianDominant';
+export const SCALES: Record<ScaleName, { label: string; steps: readonly number[] }> = {
+  minor: { label: 'Natural minor', steps: [0, 2, 3, 5, 7, 8, 10] },
+  harmonicMinor: { label: 'Harmonic minor', steps: [0, 2, 3, 5, 7, 8, 11] },
+  phrygian: { label: 'Phrygian', steps: [0, 1, 3, 5, 7, 8, 10] },
+  phrygianDominant: { label: 'Phrygian dominant', steps: [0, 1, 4, 5, 7, 8, 10] },
+  dorian: { label: 'Dorian', steps: [0, 2, 3, 5, 7, 9, 10] },
+  major: { label: 'Major', steps: [0, 2, 4, 5, 7, 9, 11] },
+};
+export const SCALE_NAMES = Object.keys(SCALES) as ScaleName[];
+
+/** Diatonic interval: a 3rd is two scale steps, a 5th four. */
+export type HarmonyInterval = 3 | 5;
+
+/**
+ * The pitch a diatonic 3rd or 5th above (or below) `pitch` in the key. Notes outside the scale keep their chromatic
+ * offset from the scale note below them.
+ */
+export function harmonizePitch(pitch: number, key: number, scale: ScaleName, interval: HarmonyInterval, direction: 'up' | 'down'): number {
+  const steps = SCALES[scale].steps;
+  const rel = pitch - key;
+  let octave = Math.floor(rel / 12);
+  const pc = rel - octave * 12;
+  let degree = 0;
+  for (let d = 0; d < steps.length; d++) if (steps[d] <= pc) degree = d;
+  const chromatic = pc - steps[degree];
+  let target = degree + (interval - 1) * (direction === 'up' ? 1 : -1);
+  octave += Math.floor(target / 7);
+  target = ((target % 7) + 7) % 7;
+  return key + octave * 12 + steps[target] + chromatic;
+}
+
+export interface HarmonizeOptions {
+  sourceId: string;
+  /** Track receiving the harmony. The source track itself adds the harmony to its own beats as double-stops. */
+  targetId: string;
+  start: number;
+  end: number;
+  interval: HarmonyInterval;
+  direction: 'up' | 'down';
+  /** Pitch class of the key (0 = C … 11 = B). */
+  key: number;
+  scale: ScaleName;
+}
+
+/**
+ * Writes a diatonic harmony of bars `start`..`end` of the source track. Another target track gets the same rhythm
+ * (its own content in those bars is replaced); each note goes on the string nearest the source's hand position.
+ */
+export function harmonizeBars(song: Song, o: HarmonizeOptions): PitchEditResult {
+  const source = song.tracks.find((t) => t.id === o.sourceId);
+  const target = song.tracks.find((t) => t.id === o.targetId);
+  if (!source || !target || !isPitchedTrack(source) || !isPitchedTrack(target)) return { song, notes: 0, dropped: 0 };
+  const from = Math.min(o.start, o.end);
+  const to = Math.max(o.start, o.end);
+  const inRange = (b: TabBeat) => b.barIndex >= from && b.barIndex <= to;
+  const same = source.id === target.id;
+  let notes = 0;
+  let dropped = 0;
+  /** Where the harmony of each source string last went (for ties). */
+  const lastSpot = new Map<number, { stringIndex: number; fret: number }>();
+  const ordered = source.beats.filter(inRange).sort((a, b) => a.barIndex - b.barIndex || a.position - b.position);
+  const harmonyOf = (beat: TabBeat, taken: Set<number>): TabNote[] => {
+    const out: TabNote[] = [];
+    for (const n of beat.notes) {
+      if (n.dead) {
+        if (same || n.stringIndex > target.tuning.length || taken.has(n.stringIndex)) continue;
+        taken.add(n.stringIndex);
+        out.push({ ...n });
+        continue;
+      }
+      const prev = lastSpot.get(n.stringIndex);
+      if (n.tied && prev && !taken.has(prev.stringIndex)) {
+        taken.add(prev.stringIndex);
+        out.push({ ...n, ...prev, tied: true });
+        continue;
+      }
+      const pitch = harmonizePitch(notePitch(source, n), o.key, o.scale, o.interval, o.direction);
+      const spot = placePitch(target.tuning, pitch, taken, n.fret, n.stringIndex);
+      if (!spot) {
+        dropped += 1;
+        lastSpot.delete(n.stringIndex);
+        continue;
+      }
+      taken.add(spot.stringIndex);
+      lastSpot.set(n.stringIndex, spot);
+      const h: TabNote = { ...n, ...spot, harmonic: false };
+      if (h.tied) delete h.tied;
+      out.push(h);
+    }
+    notes += out.length;
+    return out;
+  };
+  const tracks = song.tracks.map((t): Track => {
+    if (t.id !== target.id || !isPitchedTrack(t)) return t;
+    if (same) {
+      const harmonized = new Map<string, TabNote[]>();
+      for (const b of ordered) if (!b.isRest) harmonized.set(b.id, harmonyOf(b, new Set(b.notes.map((n) => n.stringIndex))));
+      return {
+        ...t,
+        beats: t.beats.map((b) => (harmonized.has(b.id) ? { ...b, notes: [...b.notes, ...harmonized.get(b.id)!].sort((x, y) => x.stringIndex - y.stringIndex) } : b)),
+      };
+    }
+    const fresh = ordered.map((b): TabBeat => {
+      const beat: TabBeat = { ...b, id: uid('beat'), notes: b.isRest ? [] : harmonyOf(b, new Set()).sort((x, y) => x.stringIndex - y.stringIndex) };
+      if (!b.isRest && beat.notes.length === 0 && b.notes.length > 0) beat.isRest = true;
+      return beat;
+    });
+    return { ...t, beats: [...t.beats.filter((b) => !inRange(b)), ...fresh] };
+  });
+  return { song: { ...song, tracks }, notes, dropped };
+}
+
+// ------------------------------------------------------------------------------------------------ drum grooves
+
+export type GrooveId = 'halfTime' | 'doubleKick' | 'skank' | 'blast';
+
+interface GrooveSpec {
+  id: GrooveId;
+  label: string;
+  description: string;
+  /** Sixteenth-note pattern per piece, repeated across the bar: X accent, x hit, o soft, . rest. */
+  lanes: Partial<Record<DrumMidiNote, string>>;
+}
+
+export const GROOVES: readonly GrooveSpec[] = [
+  {
+    id: 'halfTime',
+    label: 'Half-Time Breakdown',
+    description: 'China on the beat, snare on 3, kick on the chug',
+    lanes: { 52: 'X...x...X...x...', 38: '........X.......', 36: 'X.....x...x.....' },
+  },
+  {
+    id: 'doubleKick',
+    label: '16th Double-Kick',
+    description: 'Kick on every sixteenth, backbeat snare, ride eighths',
+    lanes: { 49: 'X...............', 51: '..x.x.x.x.x.x.x.', 38: '....X.......X...', 36: 'xxxxxxxxxxxxxxxx' },
+  },
+  {
+    id: 'skank',
+    label: 'Thrash Skank',
+    description: 'Kick on the beat, snare on the "and", ride bell on top',
+    lanes: { 49: 'X...............', 53: '....x...x...x...', 38: '..X...X...X...X.', 36: 'x...x...x...x...' },
+  },
+  {
+    id: 'blast',
+    label: 'Blast Beat',
+    description: 'Traditional blast: kick and ride together, snare in between',
+    lanes: { 49: 'X...............', 51: '..x.x.x.x.x.x.x.', 38: '.x.x.x.x.x.x.x.x', 36: 'x.x.x.x.x.x.x.x.' },
+  },
+];
+
+const GROOVE_VELOCITY: Record<string, number> = { X: 120, x: 100, o: 70 };
+const SIXTEENTH = PPQ / 4;
+
+/** The hits of one bar of a groove (the pattern repeats every 16 sixteenths and stops at the bar line). */
+export function grooveHits(id: GrooveId, bar: Bar): DrumHit[] {
+  const spec = GROOVES.find((g) => g.id === id);
+  if (!spec) return [];
+  const steps = Math.floor(barTicks(bar) / SIXTEENTH);
+  const hits: DrumHit[] = [];
+  for (const [note, lane] of Object.entries(spec.lanes) as [string, string][]) {
+    for (let s = 0; s < steps; s++) {
+      const v = GROOVE_VELOCITY[lane[s % lane.length]];
+      if (v) hits.push({ id: uid('hit'), barIndex: bar.index, tickOffset: s * SIXTEENTH, midiNote: Number(note) as DrumMidiNote, velocity: v });
+    }
+  }
+  return hits.sort((a, b) => a.tickOffset - b.tickOffset);
+}
+
+/** Replaces bars `start`..`end` of a drum track with a groove. */
+export function stampGroove(track: DrumTrack, bars: readonly Bar[], start: number, end: number, id: GrooveId): DrumTrack {
+  const from = Math.max(0, Math.min(start, end));
+  const to = Math.min(bars.length - 1, Math.max(start, end));
+  const fresh: DrumHit[] = [];
+  for (let i = from; i <= to; i++) fresh.push(...grooveHits(id, bars[i]));
+  return { ...track, hits: [...track.hits.filter((h) => h.barIndex < from || h.barIndex > to), ...fresh] };
+}
+
+/** Toggles the choke of a crash, ride or China hit (other pieces are left alone). */
+export function toggleChoke(hit: DrumHit): DrumHit {
+  if (!isChokeable(hit.midiNote)) return hit;
+  if (hit.choke) {
+    const { choke: _c, ...rest } = hit;
+    void _c;
+    return rest;
+  }
+  return { ...hit, choke: true };
 }

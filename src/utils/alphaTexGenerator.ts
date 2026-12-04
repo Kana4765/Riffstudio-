@@ -153,6 +153,8 @@ export function generateAlphaTex(song: Song, track: PitchedTrack): AlphaTexResul
     const tempo = getBarTempo(song, barIdx);
     if (barIdx > 0 && tempo !== previousTempo) parts.push(`\\tempo ${Math.round(tempo)}`);
     previousTempo = tempo;
+    if (bar.section) parts.push(`\\section "${escapeText(bar.section)}"`);
+    const firstBeat = parts.length;
 
     const ids: string[] = [];
     const starts: number[] = [];
@@ -182,6 +184,13 @@ export function generateAlphaTex(song: Song, track: PitchedTrack): AlphaTexResul
       parts.push(restTex(piece));
       starts.push(padCursor);
       padCursor += piece.ticks;
+    }
+
+    // The bar note is shown as text above the bar's first beat.
+    if (bar.note && parts[firstBeat]) {
+      const txt = `txt "${escapeText(bar.note)}"`;
+      const first = parts[firstBeat];
+      parts[firstBeat] = first.endsWith('}') ? `${first.slice(0, -1)} ${txt}}` : `${first}{${txt}}`;
     }
 
     emittedBeatIds.push(ids);

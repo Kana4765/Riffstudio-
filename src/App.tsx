@@ -27,16 +27,17 @@ import { DrumKitManagerModal } from './components/DrumKitManagerModal';
 import { DrumGridEditor } from './components/DrumGridEditor';
 import { HomePage } from './components/HomePage';
 import { TabViewer } from './components/TabViewer';
-import { Arrangement } from './components/studio/Arrangement';
+import { Arrangement, LABEL_LANE_H, hasBarLabels } from './components/studio/Arrangement';
 import { BarMenu, ColorDialog, RenameDialog, ShortcutsDialog, type BarRange, type ClipboardInfo } from './components/studio/Dialogs';
 import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
-import { Lcd, Transport } from './components/studio/Transport';
+import { HarmonizeDialog, NEW_HARMONY_TRACK, TransposeDialog, type HarmonizeChoice } from './components/studio/PitchTools';
+import { Lcd, TempoChangePanel, Transport } from './components/studio/Transport';
 import { TuningEditor } from './components/studio/TuningEditor';
 import { trackSubtitle } from './components/studio/trackInfo';
 import { IconButton, MenuButton, cx, type MenuEntry } from './components/ui';
-import { CUSTOM_TUNING_OPTION, tuningPresetsFor } from './constants/presets';
+import { CUSTOM_TUNING_OPTION, TRACK_COLORS, tuningPresetsFor } from './constants/presets';
 import { createDemoSong } from './data/demoSong';
 import { useCustomDrumKits } from './hooks/useCustomDrumKits';
 import { useCoarsePointer, useIsMobile, useMediaQuery } from './hooks/useMediaQuery';
@@ -70,9 +71,21 @@ import {
 } from './types/song';
 import { GUITAR_PRO_EXTENSIONS, describeImport, exportGuitarPro, importGuitarPro, looksLikeJsonProject } from './utils/guitarPro';
 import { exportSongToMidi } from './utils/midiExport';
+import { describeMidiImport, importMidi, looksLikeMidi } from './utils/midiImport';
 import {
+  GROOVES,
   addBarAfter,
   applyFxPreset,
+  clearTempoChange,
+  duplicateBars,
+  harmonizeBars,
+  rampTempo,
+  setBarLabels,
+  setTempoFromBar,
+  stampGroove,
+  transposeBars,
+  type GrooveId,
+  type SongSection,
   applyCustomTuning,
   applyTuning,
   clearBars,
@@ -252,6 +265,8 @@ export default function App() {
   autoAdvanceRef.current = autoAdvance;
   useEffect(() => writeNumber(AUTO_ADVANCE_KEY, autoAdvance ? 1 : 0), [autoAdvance]);
   const [tuningEditorOpen, setTuningEditorOpen] = useState(false);
+  const [transposeOpen, setTransposeOpen] = useState(false);
+  const [harmonizeOpen, setHarmonizeOpen] = useState(false);
   /** Last fret written: the root for a power chord stamped on an empty string. */
   const lastFret = useRef(0);
 
@@ -708,6 +723,109 @@ export default function App() {
     notify(`Cleared ${activeTrack.name} in ${rangeText(selection)}`, 'info', { label: 'Undo', run: history.undo });
   }, [commit, selection, activeTrack.id, activeTrack.name, notify, history.undo]);
 
+  // ---------------------------------------------------------------- tempo changes, sections, pitch tools, grooves
+  const setTempoFrom = useCallback(
+    (barIndex: number, bpm: number) => {
+      commit((s) => setTempoFromBar(s, barIndex, bpm));
+      notify(barIndex === 0 ? `Song tempo ${clampBpm(bpm)} BPM` : `${clampBpm(bpm)} BPM from bar ${barIndex + 1}`, 'info', { label: 'Undo', run: history.undo });
+    },
+    [commit, notify, history.undo],
+  );
+
+  const clearTempo = useCallback(
+    (barIndex: number) => {
+      commit((s) => clearTempoChange(s, barIndex));
+      notify(`Removed the tempo change at bar ${barIndex + 1}`, 'info', { label: 'Undo', run: history.undo });
+    },
+    [commit, notify, history.undo],
+  );
+
+  const rampSelection = useCallback(
+    (fromBpm: number, toBpm: number) => {
+      const r = selection;
+      commit((s) => rampTempo(s, r.start, r.end, fromBpm, toBpm));
+      notify(`Tempo ramps ${clampBpm(fromBpm)} → ${clampBpm(toBpm)} BPM over ${rangeText(r)}`, 'info', { label: 'Undo', run: history.undo });
+    },
+    [commit, selection, notify, history.undo],
+  );
+
+  const setLabels = useCallback(
+    (barIndex: number, labels: { section?: string | null; note?: string | null }) => commit((s) => setBarLabels(s, barIndex, labels)),
+    [commit],
+  );
+
+  const selectSection = useCallback((s: SongSection) => selectRange(s.start, s.end), [selectRange]);
+
+  const duplicateSection = useCallback(
+    (sec: SongSection) => {
+      const result = duplicateBars(song, sec.start, sec.end);
+      commit(() => result.song);
+      selectRange(sec.end + 1, sec.end + result.bars);
+      notify(`Duplicated ${sec.name} (${result.bars} bar${result.bars === 1 ? '' : 's'})`, 'info', { label: 'Undo', run: history.undo });
+    },
+    [song, commit, selectRange, notify, history.undo],
+  );
+
+  const applyTranspose = useCallback(
+    (semis: number, scope: 'track' | 'all') => {
+      if (!pitchedTrack) return;
+      const ids = scope === 'all' ? song.tracks.filter(isPitchedTrack).map((t) => t.id) : [pitchedTrack.id];
+      const r = transposeBars(song, ids, selection.start, selection.end, semis);
+      commit(() => r.song);
+      const what = scope === 'all' ? `${ids.length} tracks` : pitchedTrack.name;
+      notify(
+        `Transposed ${what} in ${rangeText(selection)} ${semis > 0 ? '+' : ''}${semis}${r.dropped ? ` · ${r.dropped} note${r.dropped === 1 ? '' : 's'} had no playable fret and were removed` : ''}`,
+        r.dropped ? 'error' : 'info',
+        { label: 'Undo', run: history.undo },
+      );
+    },
+    [pitchedTrack, song, selection, commit, notify, history.undo],
+  );
+
+  const applyHarmony = useCallback(
+    (choice: HarmonizeChoice) => {
+      if (!pitchedTrack) return;
+      let next = song;
+      let targetId = choice.targetId;
+      if (targetId === NEW_HARMONY_TRACK) {
+        const source = pitchedTrack;
+        const fresh: PitchedTrack = {
+          ...source,
+          id: uid('trk'),
+          name: `${source.name} Harmony`.slice(0, 40),
+          color: TRACK_COLORS[(song.tracks.length + 3) % TRACK_COLORS.length],
+          muted: false,
+          solo: false,
+          tuning: [...source.tuning],
+          fxChain: { ...source.fxChain, overdrive: { ...source.fxChain.overdrive }, distortion: { ...source.fxChain.distortion } },
+          beats: [],
+        };
+        const at = song.tracks.findIndex((t) => t.id === source.id) + 1;
+        next = { ...song, tracks: [...song.tracks.slice(0, at), fresh, ...song.tracks.slice(at)] };
+        targetId = fresh.id;
+      }
+      const r = harmonizeBars(next, { ...choice, targetId, sourceId: pitchedTrack.id, start: selection.start, end: selection.end });
+      commit(() => r.song);
+      const target = r.song.tracks.find((t) => t.id === targetId);
+      notify(
+        `Harmony on ${target?.name ?? 'track'}: ${r.notes} note${r.notes === 1 ? '' : 's'}${r.dropped ? ` · ${r.dropped} had no playable fret` : ''}`,
+        'info',
+        { label: 'Undo', run: history.undo },
+      );
+    },
+    [pitchedTrack, song, selection, commit, notify, history.undo],
+  );
+
+  const stampDrumGroove = useCallback(
+    (id: GrooveId) => {
+      const groove = GROOVES.find((g) => g.id === id);
+      const r = selection;
+      commit((s) => updateTrack(s, activeTrack.id, (t) => (isDrumTrack(t) ? stampGroove(t, s.bars, r.start, r.end, id) : t)));
+      notify(`${groove?.label ?? 'Groove'} on ${rangeText(r)}: ${groove?.description ?? ''}`, 'info', { label: 'Undo', run: history.undo });
+    },
+    [commit, selection, activeTrack.id, notify, history.undo],
+  );
+
   const exportSongJson = useCallback(
     async (target: Song) => {
       try {
@@ -727,8 +845,14 @@ export default function App() {
 
   const loadSong = useCallback(async () => {
     try {
-      const file = await openFile({ name: 'RiffForge song or Guitar Pro file', extensions: ['json', ...GUITAR_PRO_EXTENSIONS] });
+      const file = await openFile({ name: 'RiffForge song, Guitar Pro or MIDI file', extensions: ['json', ...GUITAR_PRO_EXTENSIONS, 'mid', 'midi'] });
       if (!file) return;
+      if (looksLikeMidi(file.bytes)) {
+        const { song: imported, report } = importMidi(file.bytes, file.name);
+        openProject(normalizeSong(imported));
+        notify(`Imported “${report.title}”: ${describeMidiImport(report)}`);
+        return;
+      }
       // Sniff the content: on Android the picked file's name has no extension.
       if (!looksLikeJsonProject(file.bytes)) {
         const { song: imported, report } = importGuitarPro(file.bytes, file.name);
@@ -1112,6 +1236,17 @@ export default function App() {
       onDelete={removeBar}
       onTimeSignature={setTimeSig}
       onToggleLoop={() => setLoop((l) => !l)}
+      bpm={song.bpm}
+      onSetTempoFrom={setTempoFrom}
+      onClearTempo={clearTempo}
+      onRampTempo={rampSelection}
+      onSetLabels={setLabels}
+      onSelectSection={selectSection}
+      onDuplicateSection={duplicateSection}
+      pitched={pitchedTrack !== null}
+      onTranspose={() => setTransposeOpen(true)}
+      onHarmonize={() => setHarmonizeOpen(true)}
+      touch={touch}
     />
   );
 
@@ -1147,6 +1282,9 @@ export default function App() {
       onBpmChange={(bpm) => commit((s) => ({ ...s, bpm: clampBpm(bpm) }), 'bpm')}
       onSpeedChange={setSpeed}
       onTimeSignature={setTimeSig}
+      tempoChange={
+        <TempoChangePanel song={song} range={selection} touch={touch} onSetFrom={setTempoFrom} onClear={clearTempo} onRamp={rampSelection} />
+      }
     />
   );
 
@@ -1180,6 +1318,8 @@ export default function App() {
         commit((s) => addBarAfter(s, last));
         setCursor((c) => ({ ...c, barIndex: last + 1, position: 0 }));
       }}
+      onSelectSection={selectSection}
+      onDuplicateSection={duplicateSection}
       toolbar={barMenu(isMobile ? 'md' : 'sm')}
     />
   );
@@ -1269,6 +1409,8 @@ export default function App() {
       }
       onOpenKits={() => (isMobile ? setMobileTab('sound') : setLowerTab('sound'))}
       barMenu={barMenu(touch ? 'lg' : 'sm')}
+      selection={selection}
+      onStampGroove={stampDrumGroove}
     />
   ) : null;
 
@@ -1330,6 +1472,28 @@ export default function App() {
           track={pitchedTrack}
           onClose={() => setTuningEditorOpen(false)}
           onApply={(pitches) => updatePitched((t) => applyCustomTuning(t, pitches))}
+        />
+      )}
+      {pitchedTrack && (
+        <TransposeDialog
+          open={transposeOpen}
+          range={selection}
+          track={pitchedTrack}
+          pitchedCount={song.tracks.filter(isPitchedTrack).length}
+          touch={touch}
+          onClose={() => setTransposeOpen(false)}
+          onApply={applyTranspose}
+        />
+      )}
+      {pitchedTrack && (
+        <HarmonizeDialog
+          open={harmonizeOpen}
+          range={selection}
+          source={pitchedTrack}
+          tracks={song.tracks}
+          touch={touch}
+          onClose={() => setHarmonizeOpen(false)}
+          onApply={applyHarmony}
         />
       )}
       <AddTrackModal open={addOpen} existingCount={song.tracks.length} onCancel={() => setAddOpen(false)} onCreate={createNewTrack} />
@@ -1457,7 +1621,7 @@ export default function App() {
   }
 
   // ------------------------------------------------------------ desktop / tablet layout
-  const rulerAndRows = 30 + 44 + (song.tracks.length + 1) * (touch ? 60 : 52) + 2;
+  const rulerAndRows = 30 + (hasBarLabels(song.bars) ? LABEL_LANE_H : 0) + 44 + (song.tracks.length + 1) * (touch ? 60 : 52) + 2;
   // The touch keypad needs room, so the tracks area starts smaller when it is open.
   const autoH = Math.min(rulerAndRows, Math.round(viewportH * (keypadOpen && lowerTab === 'edit' && pitchedTrack ? 0.26 : 0.38)));
   const arrangeH = arrangeCollapsed ? 44 : arrangeHeight > 0 ? Math.max(120, Math.min(arrangeHeight, viewportH - 260)) : autoH;

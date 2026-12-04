@@ -398,6 +398,8 @@ export class SynthKit {
         return this.cymbal(out, v, time, 'crash');
       case 51:
         return this.cymbal(out, v, time, 'ride');
+      case 53:
+        return this.cymbal(out, v, time, 'bell');
       case 52:
         return this.cymbal(out, v, time, 'china');
       default:
@@ -591,13 +593,14 @@ export class SynthKit {
    * Hi-hats and cymbals: six inharmonic square oscillators (205/304/369/522/540/800 Hz, scaled by cymbal size)
    * through a resonant 7 kHz bandpass + 5.5 kHz highpass, blended with shaped high-frequency air noise.
    */
-  private cymbal(out: DrumOutput, v: number, t: number, kind: 'closed-hat' | 'open-hat' | 'crash' | 'ride' | 'china'): VoiceHandle {
+  private cymbal(out: DrumOutput, v: number, t: number, kind: 'closed-hat' | 'open-hat' | 'crash' | 'ride' | 'bell' | 'china'): VoiceHandle {
     const ctx = this.ctx;
     const spec = {
       'closed-hat': { scale: 1.0, decay: 0.07, metal: 1.0, air: 0.55, room: 0.06, level: 0.95, bpQ: 2.4 },
       'open-hat': { scale: 1.0, decay: 0.48, metal: 1.0, air: 0.5, room: 0.12, level: 0.75, bpQ: 2.4 },
       crash: { scale: 0.86, decay: 1.9, metal: 0.9, air: 0.85, room: 0.3, level: 0.5, bpQ: 1.4 },
       ride: { scale: 1.12, decay: 1.5, metal: 1.0, air: 0.3, room: 0.2, level: 0.4, bpQ: 3.2 },
+      bell: { scale: 1.5, decay: 1.7, metal: 1.3, air: 0.12, room: 0.16, level: 0.42, bpQ: 5 },
       china: { scale: 0.74, decay: 1.2, metal: 1.15, air: 0.9, room: 0.28, level: 0.55, bpQ: 1.1 },
     }[kind];
     const dur = spec.decay + 0.12;

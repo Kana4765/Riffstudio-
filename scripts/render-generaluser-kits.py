@@ -80,12 +80,13 @@ def note_name(m): return f"{NAMES[m % 12]}{m // 12 - 1}"
 
 # RiffForge piece (GM note) -> (GeneralUser bank-128 preset, source note).
 KITS = {
-    'metal': ('Power kit (preset 16)', {n: (16, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52]}),
-    'jazz': ('Jazz kit (preset 32)', {n: (32, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52]}),
-    'pop': ('Standard kit (preset 0)', {n: (0, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52]}),
+    'metal': ('Power kit (preset 16)', {n: (16, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52, 53]}),
+    'jazz': ('Jazz kit (preset 32)', {n: (32, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52, 53]}),
+    'pop': ('Standard kit (preset 0)', {n: (0, n) for n in [36, 38, 41, 42, 45, 46, 48, 49, 51, 52, 53]}),
     # Electro: TR-808 boom kick (source note 35), TR-909 snare (40), 808 hats, toms and cymbal.
     'electro': ('808/909 kit (preset 25)', {36: (25, 35), 38: (25, 40), 41: (25, 41), 42: (25, 42), 45: (25, 45),
-                                            46: (25, 46), 48: (25, 48), 49: (25, 49), 51: (25, 51), 52: (25, 52)}),
+                                            46: (25, 46), 48: (25, 48), 49: (25, 49), 51: (25, 51), 52: (25, 52),
+                                            53: (25, 53)}),
 }
 
 

@@ -26,7 +26,7 @@ const TIMEOUT_MS = 90_000;
 /** GM notes kept: 35 (acoustic bass drum) to 59 (ride 2); RiffForge plays 36, 38, 41, 42, 45, 46, 48, 49, 51, 52. */
 const KEEP_MIN = 35;
 const KEEP_MAX = 59;
-const USED = [36, 38, 41, 42, 45, 46, 48, 49, 51, 52];
+const USED = [36, 38, 41, 42, 45, 46, 48, 49, 51, 52, 53];
 
 /** paulrosen's fork of gleitz/midi-js-soundfonts is the one that includes the channel-10 percussion sets. */
 function mirrors(folder) {
@@ -58,7 +58,7 @@ function samplesOf(text) {
   return out;
 }
 
-/** A set is usable when at least 8 of the 10 pieces RiffForge plays are present. */
+/** A set is usable when at least 8 of the 11 pieces RiffForge plays are present. */
 function isValidKit(text) {
   if (!text.includes('MIDI.Soundfont')) return false;
   const s = samplesOf(text);

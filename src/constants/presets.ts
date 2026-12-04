@@ -97,6 +97,7 @@ export const DRUM_VOICES: readonly DrumVoiceInfo[] = [
   { note: 49, name: 'Crash', short: 'CR' },
   { note: 52, name: 'China', short: 'CH' },
   { note: 51, name: 'Ride', short: 'RD' },
+  { note: 53, name: 'Ride Bell', short: 'RB' },
   { note: 46, name: 'Open Hat', short: 'OH' },
   { note: 42, name: 'Closed Hat', short: 'HH' },
   { note: 48, name: 'High Tom', short: 'T1' },

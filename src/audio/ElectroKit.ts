@@ -50,6 +50,8 @@ export class ElectroKit {
         return this.metal(out, v, time, { mult: 1, band: 7500, hp: 4500, decay: 1.5, level: 0.42, noise: 0.35, room: 0.16 });
       case 51:
         return this.metal(out, v, time, { mult: 1.45, band: 6200, hp: 3800, decay: 1.1, level: 0.32, noise: 0.05, room: 0.1, q: 2.5 });
+      case 53:
+        return this.metal(out, v, time, { mult: 1.9, band: 7000, hp: 4200, decay: 0.9, level: 0.3, noise: 0, room: 0.08, q: 4 });
       case 52:
         return this.metal(out, v, time, { mult: 0.82, band: 4200, hp: 2500, decay: 1.0, level: 0.42, noise: 0.4, room: 0.14, distort: true });
       default:

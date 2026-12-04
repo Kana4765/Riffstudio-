@@ -1,4 +1,5 @@
-import { BEND_SEMITONES, PPQ, bendTypeOf, isBuiltInKit, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
+import { BEND_SEMITONES, PPQ, bendTypeOf, isBuiltInKit, isChokeable, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
+import { CHOKE_PRESSURE_DELAY, TOONTRACK_CRASH_MUTE } from './drumMap';
 import { barStartTicks, beatTicks, getBarTempo, harmonicPitch, layoutBar, notePitch, tieExtensions } from './timing';
 
 /** GS drum-kit programs: 0 Standard, 16 Power, 25 TR-808, 32 Jazz. */
@@ -182,8 +183,16 @@ function drumTrackEvents(song: Song, track: Track & { instrumentType: 'drums' })
     if (barStart === undefined) continue;
     const tick = barStart + hit.tickOffset;
     const vel = Math.max(1, Math.min(127, Math.round(hit.velocity)));
-    events.push({ tick, order: 4, data: [0x99, hit.midiNote, vel] });
-    events.push({ tick: tick + PPQ / 8, order: 2, data: [0x89, hit.midiNote, 0] });
+    const choke = hit.choke === true && isChokeable(hit.midiNote);
+    // EZdrummer / Superior Drummer chokes (see drumMap.ts): a choked crash is the Cymbal 1 mute hit; ride and China
+    // are struck, then grabbed with note pressure a sixteenth later.
+    const note = choke && hit.midiNote === 49 ? TOONTRACK_CRASH_MUTE : hit.midiNote;
+    events.push({ tick, order: 4, data: [0x99, note, vel] });
+    events.push({ tick: tick + PPQ / 8, order: 2, data: [0x89, note, 0] });
+    if (choke && note === hit.midiNote) {
+      events.push({ tick: tick + CHOKE_PRESSURE_DELAY, order: 3, data: [0xa9, note, 127] });
+      events.push({ tick: tick + CHOKE_PRESSURE_DELAY + PPQ / 16, order: 3, data: [0xa9, note, 0] });
+    }
   }
   return events;
 }
@@ -207,6 +216,9 @@ function conductorEvents(song: Song): MidiEvent[] {
       events.push({ tick: starts[i], order: 0, data: metaEvent(0x51, [(mpqn >> 16) & 0xff, (mpqn >> 8) & 0xff, mpqn & 0xff]) });
       prevTempo = tempo;
     }
+    // Section markers show up as markers in the DAW; bar notes as text events.
+    if (bar.section) events.push({ tick: starts[i], order: 0, data: metaEvent(0x06, textBytes(bar.section)) });
+    if (bar.note) events.push({ tick: starts[i], order: 0, data: metaEvent(0x01, textBytes(bar.note)) });
   });
   return events;
 }

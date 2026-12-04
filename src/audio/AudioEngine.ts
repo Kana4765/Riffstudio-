@@ -46,7 +46,7 @@ export type BarEvent =
       /** Semitone distance to the slide target, if this note slides. */
       slideSemis: number;
     }
-  | { kind: 'drum'; tick: number; trackId: string; midiNote: number; velocity: number }
+  | { kind: 'drum'; tick: number; trackId: string; midiNote: number; velocity: number; choke?: boolean }
   | { kind: 'click'; tick: number; accent: boolean };
 
 interface BarMarker {
@@ -183,6 +183,9 @@ function createSafetyClipCurve(samples = 4096) {
   return curve;
 }
 
+/** A choked cymbal rings for a sixteenth. */
+const CHOKE_TICKS = PPQ / 4;
+
 /** Every note, drum hit and metronome click of one bar, in ticks from the bar start (sorted). */
 export function compileBarEvents(song: Song, barIndex: number): BarEvent[] {
   const bar = song.bars[barIndex];
@@ -197,7 +200,7 @@ export function compileBarEvents(song: Song, barIndex: number): BarEvent[] {
     if (isDrumTrack(track)) {
       for (const hit of track.hits) {
         if (hit.barIndex !== barIndex || hit.tickOffset >= length) continue;
-        events.push({ kind: 'drum', tick: hit.tickOffset, trackId: track.id, midiNote: hit.midiNote, velocity: hit.velocity });
+        events.push({ kind: 'drum', tick: hit.tickOffset, trackId: track.id, midiNote: hit.midiNote, velocity: hit.velocity, choke: hit.choke });
       }
       continue;
     }
@@ -709,6 +712,8 @@ export class AudioEngine {
         ? this.triggerDrum(channel.drums, track.kit ?? 'rock', track.kitBase, ev.midiNote, ev.velocity, time)
         : this.triggerDrum(channel.drums, 'rock', undefined, ev.midiNote, ev.velocity, time);
       if (ev.midiNote === 46) this.openHats.set(key, voice);
+      // A choked cymbal is grabbed a sixteenth after the hit.
+      if (ev.choke && voice) voice.release(time + Math.max(0.08, CHOKE_TICKS * this.schedSecPerTick));
       this.track_(voice);
       return;
     }

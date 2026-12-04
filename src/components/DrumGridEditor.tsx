@@ -1,10 +1,11 @@
-import { ChevronDown, Play } from 'lucide-react';
+import { ChevronDown, Drum, Play } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { DRUM_VOICES } from '../constants/presets';
 import { usePlayheadSelector, type PlayheadPosition } from '../state/playhead';
-import type { DrumHit, DrumMidiNote, DrumTrack, Song } from '../types/song';
+import { isChokeable, type DrumHit, type DrumMidiNote, type DrumTrack, type Song } from '../types/song';
+import { GROOVES, toggleChoke, type GrooveId } from '../utils/songOps';
 import { barTicks, uid } from '../utils/timing';
-import { Segmented, cx } from './ui';
+import { MenuButton, Segmented, ToolButton, ToolGroup, cx } from './ui';
 
 export type GridResolution = '1/8' | '1/16' | '1/16T' | '1/32';
 
@@ -28,6 +29,9 @@ interface DrumGridEditorProps {
   kitLabel: string;
   onOpenKits: () => void;
   barMenu: ReactNode;
+  /** Selected bars, for the groove stamps. */
+  selection: { start: number; end: number };
+  onStampGroove: (id: GrooveId) => void;
 }
 
 const VEL_H = 84;
@@ -48,6 +52,8 @@ export function DrumGridEditor({
   kitLabel,
   onOpenKits,
   barMenu,
+  selection,
+  onStampGroove,
 }: DrumGridEditorProps) {
   const CELL_W = touch ? 44 : 26;
   const ROW_H = touch ? 44 : 30;
@@ -57,6 +63,8 @@ export function DrumGridEditor({
   const [resolution, setResolution] = useState<GridResolution>('1/16');
   const [velocity, setVelocity] = useState(100);
   const [lane, setLane] = useState<DrumMidiNote>(38);
+  /** Choke mode: taps on crash, ride and China cells choke (or un-choke) the hit instead of removing it. */
+  const [chokeMode, setChokeMode] = useState(false);
   const paint = useRef<{ mode: 'add' | 'remove'; stroke: string } | null>(null);
   const velDrag = useRef<string | null>(null);
   const res = GRID_TICKS[resolution];
@@ -109,6 +117,18 @@ export function DrumGridEditor({
     if (left < sc.scrollLeft || right > sc.scrollLeft + sc.clientWidth) sc.scrollTo({ left: Math.max(0, left - 8), behavior: 'smooth' });
   }, [selectedBar, LABEL_W, resolution]);
 
+  /** Choke mode on a cymbal cell: chokes / un-chokes its hit, or adds a choked hit to an empty cell. */
+  const chokeCell = (barIndex: number, cell: number, note: DrumMidiNote) => {
+    const existing = cellHits.get(cellKey(barIndex, note, cell)) ?? [];
+    const inCell = (h: DrumHit) => h.barIndex === barIndex && h.midiNote === note && Math.floor(h.tickOffset / res) === cell;
+    if (existing.length > 0) {
+      onChangeHits((hits) => hits.map((h) => (inCell(h) ? toggleChoke(h) : h)));
+      return;
+    }
+    onChangeHits((hits) => [...hits, { id: uid('hit'), barIndex, tickOffset: cell * res, midiNote: note, velocity, choke: true }]);
+    onAudition(note, velocity);
+  };
+
   const applyCell = (barIndex: number, cell: number, note: DrumMidiNote, mode: 'add' | 'remove' | 'toggle', stroke?: string) => {
     const existing = cellHits.get(cellKey(barIndex, note, cell)) ?? [];
     const effective = mode === 'toggle' ? (existing.length > 0 ? 'remove' : 'add') : mode;
@@ -130,6 +150,12 @@ export function DrumGridEditor({
     // Touch/pen toggles on click so a swipe can scroll the grid natively instead of painting.
     if (e.pointerType !== 'mouse') return;
     e.preventDefault();
+    if (chokeMode && isChokeable(note)) {
+      chokeCell(barIndex, cell, note);
+      setLane(note);
+      if (barIndex !== selectedBar) onSelectBar(barIndex);
+      return;
+    }
     const stroke = uid('stroke');
     const mode = applyCell(barIndex, cell, note, 'toggle', stroke);
     setLane(note);
@@ -139,7 +165,8 @@ export function DrumGridEditor({
 
   const onCellClick = (barIndex: number, cell: number, note: DrumMidiNote) => {
     if (lastPointer.current === 'mouse') return;
-    applyCell(barIndex, cell, note, 'toggle', uid('stroke'));
+    if (chokeMode && isChokeable(note)) chokeCell(barIndex, cell, note);
+    else applyCell(barIndex, cell, note, 'toggle', uid('stroke'));
     setLane(note);
     if (barIndex !== selectedBar) onSelectBar(barIndex);
   };
@@ -199,6 +226,31 @@ export function DrumGridEditor({
           <input type="range" min={1} max={127} value={velocity} onChange={(e) => setVelocity(Number(e.target.value))} className="w-24" aria-label="New hit velocity" />
           <span className="digits w-9 rounded-[3px] border border-white/10 bg-black/60 py-0.5 text-center text-[11px] text-zinc-200">{velocity}</span>
         </label>
+        <span className={cx('h-5 w-px shrink-0 bg-line', touch && 'max-md:hidden')} aria-hidden />
+        <ToolGroup label="Cymbal choke">
+          <ToolButton
+            size={touch ? 'lg' : 'sm'}
+            active={chokeMode}
+            onClick={() => setChokeMode((c) => !c)}
+            title="Choke mode: tap a crash, ride or China hit to choke it (grab the cymbal right after the hit)"
+            testId="choke-mode"
+          >
+            Choke
+          </ToolButton>
+        </ToolGroup>
+        <MenuButton
+          label="Grooves"
+          icon={Drum}
+          showLabel={!touch}
+          size={touch ? 'lg' : 'sm'}
+          variant="secondary"
+          align="start"
+          testId="groove-menu"
+          items={[
+            { heading: selection.start === selection.end ? `Stamp onto bar ${selection.start + 1}` : `Stamp onto bars ${selection.start + 1}–${selection.end + 1}` },
+            ...GROOVES.map((g) => ({ label: g.label, onSelect: () => onStampGroove(g.id), testId: `groove-${g.id}` })),
+          ]}
+        />
         <div className="ml-auto flex items-center">{barMenu}</div>
       </div>
 
@@ -279,7 +331,7 @@ export function DrumGridEditor({
                           paint.current = null;
                         }}
                         className={cx(
-                          'drum-cell flex shrink-0 cursor-pointer items-center justify-center border-b border-line-soft',
+                          'drum-cell relative flex shrink-0 cursor-pointer items-center justify-center border-b border-line-soft',
                           beatStart ? 'border-l border-l-ink-600' : 'border-l border-l-line-soft',
                           playing ? 'bg-go-500/20' : bar.index === selectedBar ? 'bg-ink-900' : 'bg-ink-950',
                         )}
@@ -297,9 +349,10 @@ export function DrumGridEditor({
                               // Accents get a hairline white edge instead of a glow.
                               boxShadow: hit.velocity > 110 ? 'inset 0 0 0 1px rgba(255,255,255,0.6)' : undefined,
                             }}
-                            title={`${voice.name} · vel ${hit.velocity}${hits && hits.length > 1 ? ` · ${hits.length} hits` : ''}`}
+                            title={`${voice.name} · vel ${hit.velocity}${hit.choke ? ' · choked' : ''}${hits && hits.length > 1 ? ` · ${hits.length} hits` : ''}`}
                           />
                         )}
+                        {hit?.choke && <div className="pointer-events-none absolute right-[3px] bottom-[3px] h-[3px] w-2 bg-zinc-50" data-choke aria-hidden />}
                       </div>
                     );
                   })}
