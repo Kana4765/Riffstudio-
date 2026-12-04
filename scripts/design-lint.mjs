@@ -96,8 +96,8 @@ const CONTRAST = [
   ['zinc-100', 'well', 7],
   ['mist-400', 'ink-950', 4.5],
   ['mist-400', 'ink-900', 4],
-  ['on-brand', 'brand-500', 3],
-  ['on-danger', 'danger-500', 3],
+  ['on-brand', 'brand-500', 4.5],
+  ['on-danger', 'danger-500', 4.5],
 ];
 
 function rgbOf(value) {

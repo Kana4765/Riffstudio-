@@ -29,7 +29,7 @@ every colour token under `html[data-theme='paper' | 'steel']`. The choice is sav
 | Hairline `line` | white 9 % | `#cfc9bd` | white 9 % |
 | Primary text `zinc-100` | `#dcdfe4` | `#1b1c20` | `#e2e3e5` |
 | Secondary text `mist-400` | `#8c919b` | `#5c606a` | `#8e9094` |
-| Accent `brand-500` | crimson-rust `#c84b38` | deep crimson `#b5382a` | tarnished brass `#b69354` |
+| Accent `brand-500` | crimson-rust `#b8442f` | deep crimson `#b5382a` | tarnished brass `#b69354` |
 | Text on accent `on-brand` | `#f5f6f8` | `#faf8f5` | `#17181a` |
 
 - Components name **tokens only**, never theme values, so every screen works in all three. Token names describe a
@@ -132,7 +132,7 @@ Colour regressions are blocked too:
 - **themes** (`src/index.css`): Graphite, Paper and Steel must each define every `--color-*` token; surfaces
   (`ink-*`, `well`) may not be near-black or near-white glare; accents (`brand-*`, `go-*`, `danger-400/500`, `warn-*`,
   `led-on`) stay at or under 65 % saturation; and contrast holds: primary text on canvas, panels and wells ≥ 7:1,
-  secondary text ≥ 4.5:1 on the canvas (4:1 on panels), text on the accent and on danger ≥ 3:1.
+  secondary text ≥ 4.5:1 on the canvas (4:1 on panels), text on the accent and on danger ≥ 4.5:1.
 
 The built CSS is also checked for default palette variables, soft radius / shadow utilities, the Paper and Steel
 theme blocks, and leftovers of the old neon-on-black palette. `node scripts/design-lint.mjs` prints each theme's
