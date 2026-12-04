@@ -1283,7 +1283,10 @@ export default function App() {
       onSpeedChange={setSpeed}
       onTimeSignature={setTimeSig}
       tempoChange={
-        <TempoChangePanel song={song} range={selection} touch={touch} onSetFrom={setTempoFrom} onClear={clearTempo} onRamp={rampSelection} />
+        // Bar 1 alone is the song tempo above it; from bar 2 on, or with several bars selected, offer a change or a ramp.
+        selection.start > 0 || selection.end > selection.start ? (
+          <TempoChangePanel song={song} range={selection} touch={touch} onSetFrom={setTempoFrom} onClear={clearTempo} onRamp={rampSelection} />
+        ) : undefined
       }
     />
   );

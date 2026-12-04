@@ -9,8 +9,10 @@ export default ({ waitTab }) => {
   };
   const rulerBar = (page, n, modifiers) => page.locator('[data-testid="ruler"] button[title^="Bar "]').nth(n - 1).click({ timeout: 5000, modifiers });
   const button = (page, name) => page.getByRole('button', { name, exact: true }).first().click({ timeout: 5000 });
-  /** Section markers on bars 1, 3 and 5 plus a note on bar 3, through the bar menu. */
+  /** Four more bars (8 in all), section markers on bars 1, 3 and 5 plus a note on bar 3, through the bar menu. */
   const markSections = async (page) => {
+    await esc(page);
+    for (let i = 0; i < 4; i++) await id(page, 'add-bar-end');
     for (const [bar, name] of [[1, 'Intro'], [3, 'Verse'], [5, 'Chorus']]) {
       await esc(page);
       await rulerBar(page, bar);

@@ -361,13 +361,15 @@ interface TempoChangePanelProps {
   onRamp: (fromBpm: number, toBpm: number) => void;
   /** 44px controls on phones and tablets. */
   touch?: boolean;
+  /** Hairline above the panel (when it follows the song tempo). */
+  divider?: boolean;
 }
 
 /**
  * Tempo from the selected bar onwards, and a per-bar stepped ramp (accelerando / ritardando) across a multi-bar
  * selection. Used in the tempo popover and the bar menu.
  */
-export function TempoChangePanel({ song, range, onSetFrom, onClear, onRamp, touch }: TempoChangePanelProps) {
+export function TempoChangePanel({ song, range, onSetFrom, onClear, onRamp, touch, divider = true }: TempoChangePanelProps) {
   const { start, end } = range;
   const current = getBarTempo(song, start);
   const multi = end > start;
@@ -385,7 +387,7 @@ export function TempoChangePanel({ song, range, onSetFrom, onClear, onRamp, touc
   const preview = steps.length > 4 ? `${steps.slice(0, 3).join(' → ')} → … → ${steps[steps.length - 1]}` : steps.join(' → ');
   return (
     <div className="flex flex-col gap-3" data-testid="tempo-change">
-      <Divider vertical={false} />
+      {divider && <Divider vertical={false} />}
       <div>
         <div className="mb-2 flex items-baseline justify-between gap-2">
           <span className="micro text-mist-500">{start === 0 ? 'Tempo from the start' : `Tempo from bar ${start + 1}`}</span>

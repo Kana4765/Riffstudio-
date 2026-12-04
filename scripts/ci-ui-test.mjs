@@ -292,8 +292,8 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.getByTestId('bar-menu').first().click();
     await page.getByTestId('bar-transpose').click();
     check(await page.getByTestId('transpose-dialog').isVisible(), 'Transpose… opens the transpose dialog');
-    await page.getByRole('button', { name: 'Increase Semitones by 1' }).click();
-    await page.getByRole('button', { name: 'Increase Semitones by 1' }).click();
+    await page.getByRole('button', { name: 'Increase Semitones by 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Increase Semitones by 1', exact: true }).click();
     await page.getByTestId('transpose-apply').click();
     check((await toastText(page)).includes('Transposed Rhythm Guitar L in bar 1 +2'), `transpose reports what it did (${await toastText(page)})`);
     await page.keyboard.press('Control+z');
@@ -457,9 +457,9 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     await page.getByTestId('bar-menu').first().tap();
     await page.getByTestId('bar-transpose').tap();
     check(await page.getByTestId('transpose-dialog').isVisible(), 'Transpose opens as a sheet');
-    const minus = await page.getByRole('button', { name: 'Decrease Semitones by 1' }).boundingBox();
+    const minus = await page.getByRole('button', { name: 'Decrease Semitones by 1', exact: true }).boundingBox();
     check(!!minus && Math.min(minus.width, minus.height) >= 40, 'its step buttons are touch-sized');
-    await page.getByRole('button', { name: 'Increase Semitones by 12' }).tap();
+    await page.getByRole('button', { name: 'Increase Semitones by 12', exact: true }).tap();
     await page.getByTestId('transpose-apply').tap();
     check((await toastText(page)).includes('+12'), 'transposing up an octave from the phone');
     await page.getByTestId('tab-tracks').tap();
@@ -473,7 +473,6 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     await page.getByRole('button', { name: 'Close More' }).tap();
     await page.getByTestId('tempo-button').tap();
     check(await page.getByTestId('bpm-input').isVisible(), 'the tempo display opens the tempo sheet');
-    check(await page.getByTestId('tempo-set-from').isVisible(), 'the tempo sheet can set a tempo change from the selected bar');
     await page.getByRole('button', { name: 'Close Tempo' }).tap();
   });
 

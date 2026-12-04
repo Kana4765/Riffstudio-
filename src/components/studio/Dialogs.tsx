@@ -205,6 +205,7 @@ export function BarMenu({
                   song={{ bpm, bars }}
                   range={range}
                   touch={touch}
+                  divider={false}
                   onSetFrom={(i, v) => {
                     onSetTempoFrom(i, v);
                     close();
