@@ -219,13 +219,13 @@ export function KeyboardPanel(p: KeyboardPanelProps) {
       </ToolGroup>
       <div className="flex items-center gap-1" role="group" aria-label="Octave">
         <IconButton icon={Minus} label="Octave down" variant="secondary" size="lg" disabled={lowOctave <= MIN_LOW_OCTAVE} onClick={() => onChange({ lowOctave: lowOctave - 1 })} testId="kb-oct-down" />
-        <span className="digits w-16 text-center text-xs text-mist-300" data-testid="kb-range">
+        <span className="digits w-14 text-center text-xs text-mist-300" data-testid="kb-range">
           {rangeText}
         </span>
         <IconButton icon={Plus} label="Octave up" variant="secondary" size="lg" disabled={lowOctave >= maxLowOctave(octaves)} onClick={() => onChange({ lowOctave: lowOctave + 1 })} testId="kb-oct-up" />
       </div>
       <div className="flex items-center gap-1.5">
-        <IconButton icon={Circle} label={p.recording ? 'Stop recording' : `Record into ${p.recTarget}`} active={p.recording} tone="danger" variant="secondary" size={size} showLabel onClick={p.onToggleRec} testId="kb-rec" />
+        <IconButton icon={Circle} label={isMobile ? (p.recording ? 'Stop rec' : 'Rec') : p.recording ? 'Stop recording' : `Record into ${p.recTarget}`} active={p.recording} tone="danger" variant="secondary" size={size} showLabel onClick={p.onToggleRec} testId="kb-rec" />
         <Segmented<RecGrid>
           ariaLabel="Recording grid"
           size={touch ? 'lg' : 'sm'}
@@ -250,7 +250,7 @@ export function KeyboardPanel(p: KeyboardPanelProps) {
       aria-label="Synth keyboard"
       data-testid="keyboard-panel"
       data-no-drag
-      className={cx('hi kb-slide flex shrink-0 flex-col gap-2 border-t border-line-strong bg-ink-900 px-2 pt-2', isMobile ? 'pb-2' : 'pb-2.5')}
+      className={cx('hi kb-slide relative z-10 flex shrink-0 flex-col gap-2 border-t border-line-strong bg-ink-900 px-2 pt-2', isMobile ? 'pb-2' : 'pb-2.5')}
     >
       <div className="flex items-center gap-2">
         <span className="micro text-mist-300">Keyboard</span>

@@ -1322,7 +1322,11 @@ export default function App() {
       role="status"
       className={cx(
         'toast fixed left-1/2 z-[60] flex max-w-[92vw] items-center gap-3 rounded-md py-2 pr-1.5 pl-3.5 text-[13px] shadow-float ring-1',
-        view === 'studio' && isMobile ? (short ? 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
+        view === 'studio' && keyboardOpen
+          ? isMobile
+            ? 'top-[calc(4.25rem+env(safe-area-inset-top))]'
+            : 'top-16'
+          : view === 'studio' && isMobile ? (short ? 'bottom-[calc(3.5rem+env(safe-area-inset-bottom))]' : 'bottom-[calc(7.75rem+env(safe-area-inset-bottom))]') : 'bottom-[calc(1.25rem+env(safe-area-inset-bottom))]',
         toast.kind === 'error' ? 'bg-danger-950 text-danger-100 ring-danger-500/50' : 'bg-ink-850 text-zinc-100 ring-line-strong',
       )}
       style={{ transform: 'translateX(-50%)' }}
@@ -1452,7 +1456,7 @@ export default function App() {
   const lcdEl = (compact: boolean) => (
     <Lcd
       song={song}
-      selectedBar={cursor.barIndex}
+      selectedBar={selection.start}
       speed={speed}
       compact={compact}
       onBpmChange={(bpm) => commit((s) => ({ ...s, bpm: clampBpm(bpm) }), 'bpm')}
@@ -1558,7 +1562,7 @@ export default function App() {
           selectBeat(bar, position, stringIndex);
           seekIfOtherBar(bar);
         }} />
-      {keypadOpen && (
+      {keypadOpen && !(isMobile && keyboardOpen) && (
         <NoteKeypad
           safeBottom={!isMobile}
           shortScreen={short}
@@ -1786,7 +1790,7 @@ export default function App() {
           />
         </header>
 
-        <main className="flex min-h-0 flex-1 flex-col">
+        <main className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {mobileTab === 'tracks' && arrangement}
           {mobileTab === 'edit' && editor}
           {mobileTab === 'sound' && sound}

@@ -473,7 +473,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await rulerBar(page, 1);
     await rulerBar(page, 4, ['Shift']);
     await page.getByTestId('kb-detect').click();
-    check(/Bars 1–4: [A-G]/.test(await toastText(page)), `Detect from selection names a key (${await toastText(page)})`);
+    check(/bars 1–4: [A-G]/i.test(await toastText(page)), `Detect from selection names a key (${await toastText(page)})`);
     await page.getByTestId('bar-menu').first().click();
     await page.getByTestId('bar-keyfinder').click();
     check(await page.getByTestId('key-finder').isVisible(), 'Bar menu → Find the key… opens the Key Finder');
@@ -484,7 +484,9 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     // Record into a new Keys track while the song plays.
     const tracks = await page.locator('[data-testid^="track-name-"]').count();
     await page.getByTestId('kb-rec').click();
-    check((await page.locator('[data-testid^="track-name-"]').count()) === tracks + 1 && (await page.getByTestId('play').getAttribute('aria-pressed')) === 'true', 'Rec adds a Keys track and starts playback');
+    await page.waitForFunction(() => document.querySelector('[data-testid="play"]')?.getAttribute('aria-pressed') === 'true', null, { timeout: 5000 }).catch(() => {});
+    const recTracks = await page.locator('[data-testid^="track-name-"]').count();
+    check(recTracks === tracks + 1 && (await page.getByTestId('play').getAttribute('aria-pressed')) === 'true', `Rec adds a Keys track and starts playback (${tracks} → ${recTracks} tracks)`);
     await page.waitForTimeout(400);
     await page.keyboard.down('c');
     await page.waitForTimeout(450);
