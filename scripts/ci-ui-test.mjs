@@ -537,10 +537,13 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.getByTestId('theme-paper').click();
     await page.keyboard.press('Escape');
     // alphaTab repaints in partials, so wait until the first one (the one ink() reads) has the new ink too.
-    await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill).find(Boolean) !== before, dark, { timeout: 15_000 }).catch(() => undefined);
+    await page.waitForFunction((before) => {
+      const first = [...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill).find(Boolean);
+      return !!first && first !== before;
+    }, dark, { timeout: 15_000 }).catch(() => undefined);
     const light = await ink();
     const fills = await page.evaluate(() => [...new Set([...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill))].join(' '));
-    check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
+    check((await themeOf(page))[0] === 'paper' && !!light && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
     await page.getByTestId('settings-menu').click();
     await page.getByTestId('open-shortcuts').click();
     check(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).isVisible(), 'Settings → Keyboard shortcuts');
