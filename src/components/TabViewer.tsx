@@ -74,6 +74,8 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   }, [loading]);
 
   const theme = useTheme();
+  const rendering = useRef(false);
+  const staleInk = useRef(false);
   const tex = useMemo(() => generateAlphaTex(song, track), [song, track]);
   texRef.current = tex;
   trackRef.current = track;
@@ -125,12 +127,26 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
 
     const api = new alphaTab.AlphaTabApi(host, settings);
     apiRef.current = api;
-    api.renderStarted.on(() => setLoading(true));
+    api.renderStarted.on(() => {
+      rendering.current = true;
+      setLoading(true);
+    });
     api.postRenderFinished.on(() => {
+      rendering.current = false;
+      // A theme switch during a render: that render used the old ink, so paint once more.
+      if (staleInk.current) {
+        staleInk.current = false;
+        applyScoreColors(api.settings);
+        api.updateSettings();
+        api.render();
+        return;
+      }
       setLoading(false);
       setRenderVersion((v) => v + 1);
     });
     api.error.on((e: Error) => {
+      rendering.current = false;
+      staleInk.current = false;
       setLoading(false);
       setError(e.message || String(e));
     });
@@ -145,6 +161,10 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   useEffect(() => {
     const api = apiRef.current;
     if (!api || !api.score) return;
+    if (rendering.current) {
+      staleInk.current = true;
+      return;
+    }
     applyScoreColors(api.settings);
     api.updateSettings();
     api.render();
