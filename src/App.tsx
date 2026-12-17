@@ -1562,7 +1562,8 @@ export default function App() {
           selectBeat(bar, position, stringIndex);
           seekIfOtherBar(bar);
         }} />
-      {keypadOpen && !(isMobile && keyboardOpen) && (
+      {/* The synth keyboard takes the note keypad's place while it is open, so the score keeps its room. */}
+      {keypadOpen && !keyboardOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
           shortScreen={short}
@@ -1904,7 +1905,7 @@ export default function App() {
           }}
         />
         )}
-        <section className={cx('flex flex-1 flex-col overflow-hidden', keyboardOpen ? 'min-h-36' : 'min-h-0')} aria-label="Lower zone">
+        <section className={cx('flex flex-1 flex-col overflow-hidden', keyboardOpen ? 'min-h-64' : 'min-h-0')} aria-label="Lower zone">
           <div className="hi flex h-9 shrink-0 items-center gap-3 border-b border-line bg-ink-900 px-2">
             <IconButton
               icon={arrangeCollapsed ? ChevronsDown : ChevronsUp}
