@@ -538,6 +538,10 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Escape');
     await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].some((t) => (t.getAttribute('fill') || getComputedStyle(t).fill) !== before), dark, { timeout: 15_000 }).catch(() => undefined);
     const light = await ink();
+    if (dark === light) {
+      await page.screenshot({ path: 'screens/zz-debug-paper.png' }).catch(() => {});
+      console.log(`     score debug: ${await page.evaluate(() => `rendering badge ${document.body.innerText.includes('Rendering')}, surfaces ${document.querySelectorAll('.at-surface').length}, svgs ${document.querySelectorAll('.at-surface svg').length}, lower tab ${document.querySelector('[aria-selected="true"][data-testid^="lower-"]')?.dataset.testid}, playing ${document.querySelector('[data-testid="play"]')?.getAttribute('aria-pressed')}`)}`);
+    }
     const fills = await page.evaluate(() => [...new Set([...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill))].join(' '));
     check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
     await page.getByTestId('settings-menu').click();

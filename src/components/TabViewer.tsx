@@ -160,8 +160,8 @@ export function TabViewer({ song, track, cursor, isPlaying, onSelect }: TabViewe
   // A theme switch repaints the score in the new theme's ink.
   useEffect(() => {
     const api = apiRef.current;
-    if (!api || !api.score) return;
-    if (rendering.current) {
+    if (!api) return;
+    if (!api.score || rendering.current) {
       staleInk.current = true;
       return;
     }
