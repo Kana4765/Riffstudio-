@@ -460,6 +460,15 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.mouse.down();
     await page.waitForTimeout(50);
     const held = await page.locator('[data-midi="65"]').getAttribute('data-held');
+    if (held !== 'true') {
+      const geo = await page.evaluate(() => {
+        const r = (sel) => { const el = document.querySelector(sel); if (!el) return 'none'; const b = el.getBoundingClientRect(); return `${Math.round(b.top)}..${Math.round(b.bottom)}`; };
+        const shell = document.querySelector('.app-shell');
+        return `inner ${window.innerWidth}x${window.innerHeight} scrollY ${window.scrollY} shell ${r('.app-shell')} st ${shell?.scrollTop} doc ${document.documentElement.scrollHeight} panel ${r('[data-testid="keyboard-panel"]')} keys ${r('[data-testid="kb-keys"]')} lower ${r('[aria-label="Lower zone"]')}`;
+      });
+      console.log(`     keyboard geometry: point ${Math.round(f.x)},${Math.round(f.y)} ${geo}`);
+      await page.screenshot({ path: 'screens/zz-debug-keyboard.png' }).catch(() => {});
+    }
     check(held === 'true', `pressing a key plays it (hit ${hit}; events ${await page.evaluate(() => window.__kbLog.join(' '))}; held ${await page.evaluate(() => [...document.querySelectorAll('[data-held]')].map((e) => e.dataset.midi).join(','))})`);
     const g = await key(67);
     await page.mouse.move(g.x, g.y, { steps: 4 });
@@ -544,6 +553,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Escape');
     await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].some((t) => (t.getAttribute('fill') || getComputedStyle(t).fill) !== before), dark, { timeout: 15_000 }).catch(() => undefined);
     const light = await ink();
+    if (dark === light) await page.screenshot({ path: 'screens/zz-debug-paper.png' }).catch(() => {});
     const fills = await page.evaluate(() => [...new Set([...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill))].join(' '));
     check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
     await page.getByTestId('settings-menu').click();
