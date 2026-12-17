@@ -448,9 +448,19 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
       return { x: box.x + box.width / 2, y: box.y + box.height * 0.85 };
     };
     const f = await key(65);
+    const hit = await page.evaluate(({ x, y }) => {
+      const el = document.elementFromPoint(x, y);
+      window.__kbLog = [];
+      for (const type of ['pointerdown', 'pointerup', 'lostpointercapture', 'gotpointercapture', 'pointercancel']) {
+        window.addEventListener(type, (e) => window.__kbLog.push(`${type}:${e.target?.dataset?.midi ?? e.target?.dataset?.testid ?? e.target?.tagName}`), true);
+      }
+      return el ? `${el.tagName}.${String(el.className).slice(0, 60)} midi=${el.closest('[data-midi]')?.dataset.midi}` : 'none';
+    }, f);
     await page.mouse.move(f.x, f.y);
     await page.mouse.down();
-    check((await page.locator('[data-midi="65"]').getAttribute('data-held')) === 'true', 'pressing a key plays it');
+    await page.waitForTimeout(50);
+    const held = await page.locator('[data-midi="65"]').getAttribute('data-held');
+    check(held === 'true', `pressing a key plays it (hit ${hit}; events ${await page.evaluate(() => window.__kbLog.join(' '))}; held ${await page.evaluate(() => [...document.querySelectorAll('[data-held]')].map((e) => e.dataset.midi).join(','))})`);
     const g = await key(67);
     await page.mouse.move(g.x, g.y, { steps: 4 });
     check((await page.locator('[data-midi="67"]').getAttribute('data-held')) === 'true' && (await page.locator('[data-midi="65"]').getAttribute('data-held')) === null, 'sliding to the next key is a glissando');
