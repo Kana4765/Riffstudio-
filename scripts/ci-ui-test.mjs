@@ -84,6 +84,9 @@ async function run(label, options, flow) {
 }
 
 // ------------------------------------------------------------------------------------------------ desktop
+/** Waits until an element's CSS animations (the keyboard's slide-up) have finished, so its geometry is final. */
+const settle = (page, testId) =>
+  page.waitForFunction((id) => document.querySelector(`[data-testid="${id}"]`)?.getAnimations().every((a) => a.playState === 'finished'), testId, { timeout: 3000 }).catch(() => undefined);
 const themeOf = (page) => page.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.body).backgroundColor, localStorage.getItem('riffforge_theme')]);
 
 await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) => {
@@ -439,6 +442,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
   await step('synth keyboard', async () => {
     await page.getByTestId('keyboard-toggle').click();
     check(await page.getByTestId('keyboard-panel').isVisible(), 'the Keyboard button opens the keyboard dock');
+    await settle(page, 'keyboard-panel');
     await page.getByTestId('kb-root').selectOption('2');
     await page.getByTestId('kb-scale').selectOption('minor');
     const role = (m) => page.locator(`[data-testid="kb-keys"] [data-midi="${m}"]`).getAttribute('data-role');
@@ -448,28 +452,9 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
       return { x: box.x + box.width / 2, y: box.y + box.height * 0.85 };
     };
     const f = await key(65);
-    const hit = await page.evaluate(({ x, y }) => {
-      const el = document.elementFromPoint(x, y);
-      window.__kbLog = [];
-      for (const type of ['pointerdown', 'pointerup', 'lostpointercapture', 'gotpointercapture', 'pointercancel']) {
-        window.addEventListener(type, (e) => window.__kbLog.push(`${type}:${e.target?.dataset?.midi ?? e.target?.dataset?.testid ?? e.target?.tagName}`), true);
-      }
-      return el ? `${el.tagName}.${String(el.className).slice(0, 60)} midi=${el.closest('[data-midi]')?.dataset.midi}` : 'none';
-    }, f);
     await page.mouse.move(f.x, f.y);
     await page.mouse.down();
-    await page.waitForTimeout(50);
-    const held = await page.locator('[data-midi="65"]').getAttribute('data-held');
-    if (held !== 'true') {
-      const geo = await page.evaluate(() => {
-        const r = (sel) => { const el = document.querySelector(sel); if (!el) return 'none'; const b = el.getBoundingClientRect(); return `${Math.round(b.top)}..${Math.round(b.bottom)}`; };
-        const shell = document.querySelector('.app-shell');
-        return `inner ${window.innerWidth}x${window.innerHeight} scrollY ${window.scrollY} shell ${r('.app-shell')} st ${shell?.scrollTop} doc ${document.documentElement.scrollHeight} panel ${r('[data-testid="keyboard-panel"]')} keys ${r('[data-testid="kb-keys"]')} lower ${r('[aria-label="Lower zone"]')}`;
-      });
-      console.log(`     keyboard geometry: point ${Math.round(f.x)},${Math.round(f.y)} ${geo}`);
-      await page.screenshot({ path: 'screens/zz-debug-keyboard.png' }).catch(() => {});
-    }
-    check(held === 'true', `pressing a key plays it (hit ${hit}; events ${await page.evaluate(() => window.__kbLog.join(' '))}; held ${await page.evaluate(() => [...document.querySelectorAll('[data-held]')].map((e) => e.dataset.midi).join(','))})`);
+    check((await page.locator('[data-midi="65"]').getAttribute('data-held')) === 'true', 'pressing a key plays it');
     const g = await key(67);
     await page.mouse.move(g.x, g.y, { steps: 4 });
     check((await page.locator('[data-midi="67"]').getAttribute('data-held')) === 'true' && (await page.locator('[data-midi="65"]').getAttribute('data-held')) === null, 'sliding to the next key is a glissando');
@@ -553,7 +538,6 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Escape');
     await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].some((t) => (t.getAttribute('fill') || getComputedStyle(t).fill) !== before), dark, { timeout: 15_000 }).catch(() => undefined);
     const light = await ink();
-    if (dark === light) await page.screenshot({ path: 'screens/zz-debug-paper.png' }).catch(() => {});
     const fills = await page.evaluate(() => [...new Set([...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill))].join(' '));
     check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
     await page.getByTestId('settings-menu').click();
@@ -643,6 +627,7 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
   await step('phone: synth keyboard', async () => {
     await page.getByTestId('keyboard-toggle').tap();
     check(await page.getByTestId('keyboard-panel').isVisible(), 'the header keyboard button slides the keyboard up');
+    await settle(page, 'keyboard-panel');
     for (const id of ['kb-oct-down', 'kb-oct-up', 'kb-close', 'kb-rec', 'kb-detect']) {
       const box = await page.getByTestId(id).boundingBox();
       check(!!box && Math.min(box.width, box.height) >= 44, `${id} is at least 44 px (${box ? Math.round(Math.min(box.width, box.height)) : 0})`);
