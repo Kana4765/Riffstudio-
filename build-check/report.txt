@@ -17,12 +17,12 @@ ok    phone-16-tempo.png
 ok    phone-17-keyboard.png
 ok    phone-18-keyboard-lock-labels.png
 ok    phone-19-key-finder.png
-FAIL  phone-20-drums-tracks.png: locator.click: Timeout 5000ms exceeded.
+ok    phone-20-drums-tracks.png
 ok    phone-21-drums-editor.png
-FAIL  phone-22-groove-menu.png: locator.click: Timeout 5000ms exceeded.
-FAIL  phone-23-drums-groove-chokes.png: locator.click: Timeout 5000ms exceeded.
+ok    phone-22-groove-menu.png
+ok    phone-23-drums-groove-chokes.png
 ok    phone-24-kit-picker.png
-FAIL  phone-25-kit-manager.png: locator.click: Timeout 5000ms exceeded.
+ok    phone-25-kit-manager.png
 ok    phone-26-add-track.png
 ok    phone-27-home-with-recent.png
 ok    phone-28-paper-home-settings.png
