@@ -516,6 +516,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Shift+K');
     check(await page.getByTestId('keyboard-panel').isVisible(), 'Shift+K toggles the keyboard');
     await page.keyboard.press('Shift+K');
+    check((await page.getByTestId('keyboard-panel').count()) === 0, 'Shift+K closes it again');
   });
 
   await step('sound engine: GM samples or classic synth', async () => {
@@ -543,7 +544,8 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.keyboard.press('Escape');
     await page.waitForFunction((before) => [...document.querySelectorAll('.at-surface svg text')].some((t) => (t.getAttribute('fill') || getComputedStyle(t).fill) !== before), dark, { timeout: 15_000 }).catch(() => undefined);
     const light = await ink();
-    check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light})`);
+    const fills = await page.evaluate(() => [...new Set([...document.querySelectorAll('.at-surface svg text')].map((t) => t.getAttribute('fill') || getComputedStyle(t).fill))].join(' '));
+    check((await themeOf(page))[0] === 'paper' && dark !== light, `the score is redrawn in Paper's ink (${dark} → ${light}; theme ${(await themeOf(page))[0]}, fills ${fills})`);
     await page.getByTestId('settings-menu').click();
     await page.getByTestId('open-shortcuts').click();
     check(await page.getByRole('dialog', { name: 'Keyboard shortcuts' }).isVisible(), 'Settings → Keyboard shortcuts');

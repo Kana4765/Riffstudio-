@@ -1871,7 +1871,8 @@ export default function App() {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex shrink-0 flex-col" style={{ height: arrangeH }}>
+        {/* The tracks area gives way (never the keyboard or the lower zone's minimum) when the window is short. */}
+        <div className="flex min-h-0 shrink flex-col overflow-hidden" style={{ height: arrangeH }}>
           {arrangement}
         </div>
         {!arrangeCollapsed && (
@@ -1903,7 +1904,7 @@ export default function App() {
           }}
         />
         )}
-        <section className="flex min-h-0 flex-1 flex-col" aria-label="Lower zone">
+        <section className={cx('flex flex-1 flex-col overflow-hidden', keyboardOpen ? 'min-h-36' : 'min-h-0')} aria-label="Lower zone">
           <div className="hi flex h-9 shrink-0 items-center gap-3 border-b border-line bg-ink-900 px-2">
             <IconButton
               icon={arrangeCollapsed ? ChevronsDown : ChevronsUp}
