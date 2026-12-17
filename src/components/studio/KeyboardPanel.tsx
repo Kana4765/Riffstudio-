@@ -79,26 +79,27 @@ export function KeyboardPanel(p: KeyboardPanelProps) {
 
   // ---------------------------------------------------------------- notes (pointer, PC keys)
   const voices = useRef(new Map<string, { midi: number; handle: number | null }>());
+  // The note callbacks change whenever the parent re-renders; read them through a ref so that a re-render never
+  // counts as "the panel closed" and cuts off the notes being held.
+  const callbacks = useRef({ on: p.onNoteOn, off: p.onNoteOff });
+  callbacks.current = { on: p.onNoteOn, off: p.onNoteOff };
   const refresh = () => setHeld(new Set([...voices.current.values()].map((v) => v.midi)));
   const start = useCallback(
     (key: string, midi: number) => {
       const note = playableNote(midi, s.root, s.scale, s.lock);
       if (note === null) return;
-      voices.current.set(key, { midi: note, handle: p.onNoteOn(note) });
+      voices.current.set(key, { midi: note, handle: callbacks.current.on(note) });
       refresh();
     },
-    [s.root, s.scale, s.lock, p],
+    [s.root, s.scale, s.lock],
   );
-  const end = useCallback(
-    (key: string) => {
-      const v = voices.current.get(key);
-      if (!v) return;
-      if (v.handle !== null) p.onNoteOff(v.handle);
-      voices.current.delete(key);
-      refresh();
-    },
-    [p],
-  );
+  const end = useCallback((key: string) => {
+    const v = voices.current.get(key);
+    if (!v) return;
+    if (v.handle !== null) callbacks.current.off(v.handle);
+    voices.current.delete(key);
+    refresh();
+  }, []);
   // Release everything when the panel closes or the range changes.
   useEffect(
     () => () => {

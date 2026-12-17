@@ -62,7 +62,7 @@ import {
 import { playheadStore } from './state/playhead';
 import { stopAction } from './audio/transportClock';
 import { trackSound } from './audio/gmInstruments';
-import { useSongHistory } from './state/useSongHistory';
+import { TAKE_KEY_PREFIX, useSongHistory } from './state/useSongHistory';
 import {
   PPQ,
   clampBpm,
@@ -941,7 +941,7 @@ export default function App() {
     takeId.current += 1;
     if (!recTargetRef.current) {
       const track = keyboardTrack(TRACK_COLORS[(song.tracks.length + 2) % TRACK_COLORS.length]);
-      commit((s) => ({ ...s, tracks: [...s.tracks, track] }), `rec-${takeId.current}`);
+      commit((s) => ({ ...s, tracks: [...s.tracks, track] }), `${TAKE_KEY_PREFIX}${takeId.current}`);
       setRecTrackId(track.id);
       notify(`Recording into a new synth track, ${track.name}`);
     }
@@ -973,7 +973,7 @@ export default function App() {
       const barIndex = q.nextBar ? (note.barIndex + 1 < song.bars.length ? note.barIndex + 1 : 0) : note.barIndex;
       commit(
         (s) => updateTrack(s, target.id, (t) => (isPitchedTrack(t) ? (recordNote(t, s.bars[barIndex], q.tick, note.midi, q.length) ?? t) : t)),
-        `rec-${takeId.current}`,
+        `${TAKE_KEY_PREFIX}${takeId.current}`,
       );
     },
     [engine, song, speed, keyboard.grid, commit],

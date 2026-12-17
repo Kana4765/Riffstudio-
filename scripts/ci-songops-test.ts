@@ -53,6 +53,7 @@ import { InstrumentSampler, resolveNote } from '../src/audio/InstrumentSampler';
 import { readInstrumentList } from './fetch-instruments.mjs';
 import { barNoteSpans, keyboardTrack, recordNote } from '../src/utils/songOps';
 import { gmProgram } from '../src/utils/midiExport';
+import { historyReducer, TAKE_KEY_PREFIX } from '../src/state/historyReducer';
 import { getBeatAt, moveCursorHorizontal, repeatPreviousBeat, stampPowerChord, toggleNoteFlag, writeFret, type PendingRhythm } from '../src/utils/tabEditing';
 
 let failures = 0;
@@ -493,6 +494,22 @@ const bars = demo.bars.length;
 }
 
 // ------------------------------------------------------------------------------------------------ synth keyboard
+
+{
+  // A recorded take (new track + notes seconds apart) is one undo step; other edits still split by time.
+  const base = createDemoSong();
+  let h = historyReducer({ past: [], present: base, future: [], lastKey: null, lastTime: 0 }, { type: 'replace', song: base });
+  const rename = (t: string) => (s: typeof base) => ({ ...s, title: t });
+  h = historyReducer(h, { type: 'commit', updater: rename('a'), coalesceKey: `${TAKE_KEY_PREFIX}1`, now: 1000 });
+  h = historyReducer(h, { type: 'commit', updater: rename('b'), coalesceKey: `${TAKE_KEY_PREFIX}1`, now: 5000 });
+  h = historyReducer(h, { type: 'commit', updater: rename('c'), coalesceKey: `${TAKE_KEY_PREFIX}1`, now: 12000 });
+  check(h.past.length === 1 && h.present.title === 'c', 'a take merges into one undo step however long it lasts');
+  h = historyReducer(h, { type: 'undo' });
+  check(h.present === base, 'one undo removes the whole take');
+  h = historyReducer(h, { type: 'commit', updater: rename('x'), coalesceKey: 'bpm', now: 1000 });
+  h = historyReducer(h, { type: 'commit', updater: rename('y'), coalesceKey: 'bpm', now: 3000 });
+  check(h.past.length === 2, 'ordinary coalesce keys still split after a pause');
+}
 
 {
   const range = keyRange(3, 2);

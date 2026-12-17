@@ -132,6 +132,8 @@ export default ({ waitTab }) => {
       }],
       ['keyboard', async (page) => {
         await esc(page);
+        await id(page, 'tab-tracks');
+        await page.locator('[data-testid="ruler"] button[title^="Bar "]').first().tap().catch(() => {});
         await id(page, 'tab-edit');
         await id(page, 'keyboard-toggle');
         await page.getByTestId('kb-root').selectOption('2');

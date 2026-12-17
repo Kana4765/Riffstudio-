@@ -518,9 +518,7 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     await page.getByTestId('engine-sampled').click();
     await page.getByTestId('instrument-select').selectOption('distortion_guitar');
     check((await page.getByTestId('instrument-select').inputValue()) === 'distortion_guitar', 'pick another GM instrument');
-    await page.keyboard.press('Control+z');
-    await page.keyboard.press('Control+z');
-    await page.keyboard.press('Control+z');
+    await page.getByTestId('instrument-select').selectOption('electric_guitar_clean');
     await page.getByTestId('lower-edit').click();
   });
 
