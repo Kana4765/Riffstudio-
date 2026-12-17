@@ -409,6 +409,119 @@ await run('desktop', { viewport: { width: 1440, height: 900 } }, async (page) =>
     check(pos.startsWith('1.'), `Home goes back to bar 1 (${pos})`);
   });
 
+  await step('click-to-seek and DAW-style stop', async () => {
+    const position = () => page.getByLabel('Position (bar.beat)').innerText();
+    await rulerBar(page, 3);
+    check((await position()).startsWith('3.'), 'stopped: a click on bar 3 makes it the start position');
+    await page.getByTestId('play').click();
+    await page.waitForSelector('[data-playhead-x]', { timeout: 5000 });
+    await page.waitForTimeout(300);
+    check((await position()).startsWith('3.'), `Play starts at the clicked bar (${await position()})`);
+    await rulerBar(page, 1);
+    await page.waitForTimeout(250);
+    check((await position()).startsWith('1.'), `playing: a click on bar 1 jumps the playhead there (${await position()})`);
+    // Drag-select bars 4 → 2 on the ruler: the playhead goes to bar 2 when the drag ends.
+    const bars = page.locator('[data-testid="ruler"] button[title^="Bar "]');
+    const b4 = await bars.nth(3).boundingBox();
+    const b2 = await bars.nth(1).boundingBox();
+    await page.mouse.move(b4.x + b4.width / 2, b4.y + b4.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b2.x + b2.width / 2, b2.y + b2.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await page.waitForTimeout(250);
+    check((await position()).startsWith('2.') && /Bars 2–4/.test(await page.getByTestId('bar-menu').first().innerText()), `a drag-select of bars 2–4 starts the playhead at bar 2 (${await position()})`);
+    await page.getByTestId('stop').click();
+    check((await page.getByTestId('play').getAttribute('aria-pressed')) === 'false' && (await position()).startsWith('2.'), 'Stop stops and returns to the selection start');
+    await page.getByTestId('stop').click();
+    check((await position()).startsWith('1.'), 'Stop again rewinds to bar 1');
+  });
+
+  await step('synth keyboard', async () => {
+    await page.getByTestId('keyboard-toggle').click();
+    check(await page.getByTestId('keyboard-panel').isVisible(), 'the Keyboard button opens the keyboard dock');
+    await page.getByTestId('kb-root').selectOption('2');
+    await page.getByTestId('kb-scale').selectOption('minor');
+    const role = (m) => page.locator(`[data-testid="kb-keys"] [data-midi="${m}"]`).getAttribute('data-role');
+    check((await role(62)) === 'root' && (await role(65)) === 'in' && (await role(66)) === 'out', 'D minor: D root, F in key, F# out of key');
+    const key = async (m) => {
+      const box = await page.locator(`[data-testid="kb-keys"] [data-midi="${m}"]`).boundingBox();
+      return { x: box.x + box.width / 2, y: box.y + box.height * 0.85 };
+    };
+    const f = await key(65);
+    await page.mouse.move(f.x, f.y);
+    await page.mouse.down();
+    check((await page.locator('[data-midi="65"]').getAttribute('data-held')) === 'true', 'pressing a key plays it');
+    const g = await key(67);
+    await page.mouse.move(g.x, g.y, { steps: 4 });
+    check((await page.locator('[data-midi="67"]').getAttribute('data-held')) === 'true' && (await page.locator('[data-midi="65"]').getAttribute('data-held')) === null, 'sliding to the next key is a glissando');
+    await page.mouse.up();
+    await page.getByTestId('kb-lock').click();
+    const fs = await key(66);
+    await page.mouse.move(fs.x, fs.y);
+    await page.mouse.down();
+    check((await page.locator('[data-midi="66"]').getAttribute('data-held')) === null, 'Lock to Key ignores F#');
+    await page.mouse.up();
+    await page.getByTestId('kb-lock').click();
+    await page.keyboard.down('z');
+    check((await page.locator('[data-held="true"]').count()) === 1, 'the Z key plays the low C');
+    await page.keyboard.up('z');
+    const range = await page.getByTestId('kb-range').innerText();
+    await page.getByTestId('kb-oct-up').click();
+    check((await page.getByTestId('kb-range').innerText()) !== range, `octave up (${range} → ${await page.getByTestId('kb-range').innerText()})`);
+    await page.getByTestId('kb-oct-down').click();
+    // Detect from the selection, then the Key Finder dialog.
+    await rulerBar(page, 1);
+    await rulerBar(page, 4, ['Shift']);
+    await page.getByTestId('kb-detect').click();
+    check(/Bars 1–4: [A-G]/.test(await toastText(page)), `Detect from selection names a key (${await toastText(page)})`);
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-keyfinder').click();
+    check(await page.getByTestId('key-finder').isVisible(), 'Bar menu → Find the key… opens the Key Finder');
+    const name = await page.getByTestId('key-name').innerText();
+    check(/^[A-G][#b]? /.test(name) && (await page.getByTestId('key-scale-notes').innerText()).split(/\s+/).length === 7, `the Key Finder shows a key and its seven notes (${name})`);
+    await page.getByTestId('key-use-keyboard').click();
+    check((await page.getByTestId('kb-root').inputValue()) !== '' && (await page.getByTestId('keyboard-panel').isVisible()), 'Use in Synth Keyboard sends the key to the keyboard');
+    // Record into a new Keys track while the song plays.
+    const tracks = await page.locator('[data-testid^="track-name-"]').count();
+    await page.getByTestId('kb-rec').click();
+    check((await page.locator('[data-testid^="track-name-"]').count()) === tracks + 1 && (await page.getByTestId('play').getAttribute('aria-pressed')) === 'true', 'Rec adds a Keys track and starts playback');
+    await page.waitForTimeout(400);
+    await page.keyboard.down('c');
+    await page.waitForTimeout(450);
+    await page.keyboard.up('c');
+    await page.getByTestId('kb-rec').click();
+    await page.getByTestId('stop').click();
+    await page.getByTestId('track-name-Keys').click();
+    await page.getByTestId('bar-menu').first().click();
+    await page.getByTestId('bar-keyfinder').click();
+    await page.getByTestId('key-scope-track').click();
+    check(await page.getByTestId('key-result').isVisible(), 'the played note was written into the Keys track (the Key Finder sees it)');
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Control+z');
+    check((await page.locator('[data-testid^="track-name-"]').count()) === tracks, 'one undo removes the take (and the track made for it)');
+    await page.getByTestId('kb-close').click();
+    check((await page.getByTestId('keyboard-panel').count()) === 0, 'the keyboard closes');
+    await page.keyboard.press('Shift+K');
+    check(await page.getByTestId('keyboard-panel').isVisible(), 'Shift+K toggles the keyboard');
+    await page.keyboard.press('Shift+K');
+  });
+
+  await step('sound engine: GM samples or classic synth', async () => {
+    await page.getByTestId('track-name-Rhythm Guitar L').click();
+    await page.getByTestId('lower-sound').click();
+    check(await page.getByTestId('instrument-picker').isVisible(), 'the Sound panel has the instrument picker');
+    check((await page.getByTestId('instrument-select').inputValue()) === 'electric_guitar_clean', 'electric guitars default to the clean GM guitar');
+    await page.getByTestId('engine-classic').click();
+    check(await page.getByTestId('instrument-select').isDisabled(), 'Classic synth turns the instrument picker off');
+    await page.getByTestId('engine-sampled').click();
+    await page.getByTestId('instrument-select').selectOption('distortion_guitar');
+    check((await page.getByTestId('instrument-select').inputValue()) === 'distortion_guitar', 'pick another GM instrument');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.keyboard.press('Control+z');
+    await page.getByTestId('lower-edit').click();
+  });
+
   await step('studio settings: theme and score ink', async () => {
     await page.getByTestId('track-name-Rhythm Guitar L').click();
     await page.getByTestId('lower-edit').click();
@@ -503,6 +616,26 @@ await run('phone', { viewport: { width: 412, height: 915 }, isMobile: true, hasT
     await page.getByTestId('tab-tracks').tap();
     check((await page.getByTestId('section-flag-0').innerText()).toLowerCase().includes('chorus'), 'the section shows on the Tracks ruler');
     await page.getByTestId('tab-edit').tap();
+  });
+
+  await step('phone: synth keyboard', async () => {
+    await page.getByTestId('keyboard-toggle').tap();
+    check(await page.getByTestId('keyboard-panel').isVisible(), 'the header keyboard button slides the keyboard up');
+    for (const id of ['kb-oct-down', 'kb-oct-up', 'kb-close', 'kb-rec', 'kb-detect']) {
+      const box = await page.getByTestId(id).boundingBox();
+      check(!!box && Math.min(box.width, box.height) >= 44, `${id} is at least 44 px (${box ? Math.round(Math.min(box.width, box.height)) : 0})`);
+    }
+    check((await page.getByTestId('kb-range').innerText()).replace(/\s/g, '') === 'C3–C5', 'phones show C3–C5');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 0, `no horizontal overflow with the keyboard open (${overflow}px)`);
+    const header = await page.evaluate(() => {
+      const h = document.querySelector('header');
+      return h ? h.scrollWidth - h.clientWidth : 1;
+    });
+    check(header <= 0, 'the header does not overflow');
+    const box = await page.locator('[data-testid="kb-keys"] [data-midi="60"]').boundingBox();
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height - 10);
+    await page.getByTestId('kb-close').tap();
   });
 
   await step('more menu and sheets', async () => {

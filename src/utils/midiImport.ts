@@ -9,16 +9,15 @@ import {
   type DrumHit,
   type DrumMidiNote,
   type DrumTrack,
-  type Duration,
   type PitchedInstrumentType,
   type PitchedTrack,
   type Song,
   type TabBeat,
-  type TabNote,
   type TimeSigDenominator,
   type Track,
 } from '../types/song';
-import { decomposeRest } from './alphaTexGenerator';
+import { buildBarBeats, type BarNote } from './barBuilder';
+import { importedFxPreset, importedSound } from '../audio/gmInstruments';
 import {
   CHOKE_PRESSURE_MIN,
   DRUM_FOLD,
@@ -488,55 +487,16 @@ function assignStrings(notes: { start: number; end: number; pitch: number }[], t
   return { placed, dropped };
 }
 
-const APP_DURATIONS: readonly number[] = [1, 2, 4, 8, 16, 32];
-
 /** Tab beats of one part: one beat per span between onsets/endings; long spans continue as tied notes. */
 function buildBeats(placed: PlacedNote[], plan: BarPlan): TabBeat[] {
-  const beats: TabBeat[] = [];
-  plan.bars.forEach((bar, barIndex) => {
+  return plan.bars.flatMap((bar, barIndex) => {
     const barStart = plan.starts[barIndex];
-    const barEnd = barStart + barTicks(bar);
-    const inBar = placed.filter((p) => p.start < barEnd && p.end > barStart);
-    const cuts = new Set<number>([barStart, barEnd]);
-    for (const p of inBar) {
-      if (p.start > barStart) cuts.add(p.start);
-      if (p.end < barEnd) cuts.add(p.end);
-    }
-    const edges = [...cuts].sort((a, b) => a - b);
-    let position = 0;
-    for (let k = 0; k < edges.length - 1; k++) {
-      const from = edges[k];
-      const len = edges[k + 1] - from;
-      const sounding = inBar.filter((p) => p.start <= from && p.end > from);
-      const pieces = decomposeRest(len).filter((x) => APP_DURATIONS.includes(x.duration));
-      pieces.forEach((piece, i) => {
-        const notes: TabNote[] = [...sounding].sort((a, b) => a.stringIndex - b.stringIndex).map((p) => ({
-          stringIndex: p.stringIndex,
-          fret: p.fret,
-          palmMute: false,
-          hammerOn: false,
-          bend: false,
-          slide: false,
-          harmonic: false,
-          ...(i > 0 || p.start < from ? { tied: true } : {}),
-        }));
-        const beat: TabBeat = {
-          id: uid('beat'),
-          barIndex,
-          position: position++,
-          duration: piece.duration as Duration,
-          dotted: piece.dotted,
-          isRest: notes.length === 0,
-          notes,
-        };
-        if (piece.triplet) beat.tuplet = 3;
-        beats.push(beat);
-      });
-    }
-    // Trailing rests carry no information: drop them (the editor pads bars).
-    while (beats.length && beats[beats.length - 1].barIndex === barIndex && beats[beats.length - 1].isRest) beats.pop();
+    const length = barTicks(bar);
+    const notes: BarNote[] = placed
+      .filter((p) => p.start < barStart + length && p.end > barStart)
+      .map((p) => ({ start: p.start - barStart, end: Math.min(p.end - barStart, length), stringIndex: p.stringIndex, fret: p.fret, tiedIn: p.start < barStart }));
+    return buildBarBeats(notes, barIndex, length);
   });
-  return beats;
 }
 
 // ------------------------------------------------------------------------------------------------ import
@@ -644,9 +604,10 @@ export function importMidi(bytes: Uint8Array, fileName: string): { song: Song; r
       name: part.name,
       color: TRACK_COLORS[color++ % TRACK_COLORS.length],
       tuningPreset: tuning.name,
-      fxPreset: option.defaultPreset,
+      fxPreset: (type === 'electric-guitar' ? importedFxPreset(part.program) : undefined) ?? option.defaultPreset,
     }) as PitchedTrack;
-    tracks.push({ ...base, beats: buildBeats(placed, plan) });
+    const sound = part.program !== undefined ? importedSound(part.program, type) : undefined;
+    tracks.push({ ...base, ...(sound ? { sound } : {}), beats: buildBeats(placed, plan) });
   }
   report.tracks = tracks.length;
   const title = raw.title || fileName.replace(/\.[^.]+$/, '') || 'Imported MIDI';

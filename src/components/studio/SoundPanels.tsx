@@ -4,7 +4,9 @@ import { DRUM_KITS, builtInKitLabel, type DrumKitStatus } from '../../audio/Drum
 import { CUSTOM_PRESET, FX_PRESET_NAMES } from '../../constants/presets';
 import { KIT_PIECE_NOTES, type CustomKitSummary } from '../../services/drumKitStorage';
 import { isBuiltInKit, type BuiltInDrumKitId, type DistortionSettings, type DrumTrack, type FxChainSettings, type OverdriveSettings, type PitchedTrack } from '../../types/song';
-import { Button, Hint, Knob, cx } from '../ui';
+import { instrumentsFor, trackSound, type GmInstrumentId } from '../../audio/gmInstruments';
+import type { TrackSound } from '../../types/song';
+import { Button, FieldLabel, Hint, Knob, Segmented, cx, selectClass } from '../ui';
 
 // ------------------------------------------------------------------------------------------------ pedalboard
 
@@ -13,6 +15,10 @@ interface PedalboardProps {
   onChange: (fx: FxChainSettings, coalesceKey?: string) => void;
   onPreset: (preset: string) => void;
   onTest: () => void;
+  /** Sound engine / sampled instrument of the track. */
+  onSound: (sound: Partial<TrackSound>) => void;
+  /** Load state of the track's sampled instrument. */
+  instrumentStatus: 'idle' | 'loading' | 'ready' | 'unavailable';
   compact?: boolean;
 }
 
@@ -61,7 +67,58 @@ function Pedal({
   );
 }
 
-export function Pedalboard({ track, onChange, onPreset, onTest, compact }: PedalboardProps) {
+/** Sampled GM instrument or classic synth, and which instrument (the FX pedals apply to both). */
+function InstrumentPicker({ track, onSound, status, compact }: { track: PitchedTrack; onSound: (s: Partial<TrackSound>) => void; status: PedalboardProps['instrumentStatus']; compact?: boolean }) {
+  const sound = trackSound(track);
+  const sampled = sound.engine === 'sampled';
+  const size = compact ? 'lg' : 'md';
+  const note =
+    !sampled
+      ? track.instrumentType === 'synth'
+        ? 'Classic synth: detuned saw and triangle keys.'
+        : 'Classic synth: Karplus-Strong strings, the tightest for palm-muted chugs.'
+      : status === 'unavailable'
+        ? 'These samples aren’t available in this build, so the classic synth plays instead.'
+        : status === 'loading'
+          ? 'Loading samples…'
+          : track.instrumentType === 'electric-guitar' && sound.instrument === 'electric_guitar_clean'
+            ? 'FluidR3 General MIDI samples. Palm-muted notes use the muted-guitar samples; the pedals below drive it like an amp.'
+            : 'FluidR3 General MIDI samples, through the pedals below.';
+  return (
+    <div className="flex flex-col gap-2" data-testid="instrument-picker">
+      <FieldLabel>Sound</FieldLabel>
+      <div className="flex flex-wrap items-center gap-2">
+        <Segmented<TrackSound['engine']>
+          ariaLabel="Sound engine"
+          size={size}
+          value={sound.engine}
+          onChange={(engine) => onSound({ engine })}
+          options={[
+            { value: 'sampled', label: 'GM sampled', testId: 'engine-sampled' },
+            { value: 'classic', label: 'Classic synth', testId: 'engine-classic' },
+          ]}
+        />
+        <select
+          aria-label="Sampled instrument"
+          data-testid="instrument-select"
+          disabled={!sampled}
+          value={sound.instrument}
+          onChange={(e) => onSound({ engine: 'sampled', instrument: e.target.value as GmInstrumentId })}
+          className={cx(selectClass, compact ? 'h-11 min-w-52 flex-1' : 'h-8 w-56', !sampled && 'opacity-50')}
+        >
+          {instrumentsFor(track.instrumentType).map((i) => (
+            <option key={i.id} value={i.id}>
+              {i.label} · GM {i.program + 1}
+            </option>
+          ))}
+        </select>
+      </div>
+      <Hint>{note}</Hint>
+    </div>
+  );
+}
+
+export function Pedalboard({ track, onChange, onPreset, onTest, onSound, instrumentStatus, compact }: PedalboardProps) {
   const fx = track.fxChain;
   const knob = compact ? 56 : 60;
   const setOd = (patch: Partial<OverdriveSettings>, key?: string) => onChange({ ...fx, preset: CUSTOM_PRESET, overdrive: { ...fx.overdrive, ...patch } }, key);
@@ -70,6 +127,7 @@ export function Pedalboard({ track, onChange, onPreset, onTest, compact }: Pedal
   const isCustom = !FX_PRESET_NAMES.includes(fx.preset as (typeof FX_PRESET_NAMES)[number]);
   return (
     <div className="touch-pan flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto bg-ink-950 p-4" data-testid="pedalboard">
+      <InstrumentPicker track={track} onSound={onSound} status={instrumentStatus} compact={compact} />
       <div className="flex flex-wrap items-center gap-2">
         <div className="mr-auto">
           <div className="micro text-mist-500">Tone preset</div>

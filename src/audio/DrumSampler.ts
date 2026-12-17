@@ -590,6 +590,18 @@ export class DrumSampler {
       release(at: number) {
         // Choke (e.g. closed hi-hat cutting an open hi-hat): 25 ms fade, then stop.
         if (at >= endTime) return;
+        if (at < time) {
+          // Released before it started (a seek flushed it): never sound.
+          amp.gain.cancelScheduledValues(at);
+          amp.gain.setValueAtTime(0, at);
+          try {
+            src.stop(time);
+          } catch {
+            // Already stopped.
+          }
+          endTime = time;
+          return;
+        }
         const t = Math.max(at, time);
         // Inside a gate fade the voice is already fading out: let it finish.
         if (gate !== undefined && t >= time + gate) return;

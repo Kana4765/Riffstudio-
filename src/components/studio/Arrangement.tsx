@@ -29,6 +29,8 @@ interface ArrangementProps {
   onSelectBar: (barIndex: number) => void;
   /** Range selection: `anchor` stays the cursor bar, `end` is the other end. */
   onSelectRange: (anchor: number, end: number) => void;
+  /** Click-to-seek: a click on a bar number (or the end of a drag-select) moves the playhead to that bar. */
+  onSeek: (barIndex: number) => void;
   onTrackChange: (id: string, patch: Partial<Pick<Track, 'muted' | 'solo'>>) => void;
   onRename: (id: string) => void;
   onRecolor: (id: string) => void;
@@ -187,7 +189,7 @@ export function Arrangement(props: ArrangementProps) {
   function g0(v: number) {
     return Math.max(0, Math.min(song.bars.length - 1, v));
   }
-  const rulerDrag = useRef<{ anchor: number; moved: boolean } | null>(null);
+  const rulerDrag = useRef<{ anchor: number; moved: boolean; last: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const headerW = compact ? 148 : 252;
   const laneH = compact ? 60 : touch ? 60 : 52;
@@ -293,10 +295,11 @@ export function Arrangement(props: ArrangementProps) {
                 const bar = barAt(e.clientX, e.currentTarget);
                 if (e.shiftKey) {
                   props.onSelectRange(selectedBar, bar);
+                  props.onSeek(Math.min(selectedBar, bar));
                   return;
                 }
                 e.currentTarget.setPointerCapture(e.pointerId);
-                rulerDrag.current = { anchor: bar, moved: false };
+                rulerDrag.current = { anchor: bar, moved: false, last: bar };
                 props.onSelectBar(bar);
               }}
               onPointerMove={(e) => {
@@ -305,11 +308,15 @@ export function Arrangement(props: ArrangementProps) {
                 const bar = barAt(e.clientX, e.currentTarget);
                 if (bar !== d.anchor || d.moved) {
                   d.moved = true;
+                  d.last = bar;
                   props.onSelectRange(d.anchor, bar);
                 }
               }}
               onPointerUp={() => {
+                // Seek once the click or drag is complete (never mid-drag): a drag-select jumps to its first bar.
+                const d = rulerDrag.current;
                 rulerDrag.current = null;
+                if (d) props.onSeek(d.moved ? Math.min(d.anchor, d.last) : d.anchor);
               }}
               onPointerCancel={() => {
                 rulerDrag.current = null;

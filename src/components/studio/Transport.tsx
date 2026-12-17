@@ -32,8 +32,10 @@ function TransportKey({
   disabled,
   shortcut,
   size,
+  testId,
 }: {
   icon: LucideIcon;
+  testId?: string;
   label: string;
   onClick: () => void;
   active?: boolean;
@@ -49,6 +51,7 @@ function TransportKey({
       title={shortcut ? `${label} (${shortcut})` : label}
       aria-label={label}
       aria-pressed={active === undefined ? undefined : active}
+      data-testid={testId}
       className={cx(
         'flex shrink-0 items-center justify-center transition-colors disabled:cursor-not-allowed disabled:opacity-35',
         size === 'lg' ? 'h-11 w-11' : 'h-9 w-10',
@@ -66,7 +69,7 @@ export function Transport({ transport, loop, metronome, onPlayPause, onStop, onT
   const iconSize = size === 'lg' ? 18 : 16;
   return (
     <div className="hi flex shrink-0 items-stretch divide-x divide-line overflow-hidden rounded-md border border-line bg-ink-850" role="group" aria-label="Transport">
-      <TransportKey icon={SkipBack} label="Go to start" onClick={onToStart} size={size} shortcut="Home" />
+      <TransportKey icon={SkipBack} label="Go to start" onClick={onToStart} size={size} shortcut="Home" testId="to-start" />
       <button
         type="button"
         onClick={onPlayPause}
@@ -82,7 +85,7 @@ export function Transport({ transport, loop, metronome, onPlayPause, onStop, onT
       >
         {playing ? <Pause size={iconSize} fill="currentColor" strokeWidth={0} /> : <Play size={iconSize} fill="currentColor" strokeWidth={0} />}
       </button>
-      <TransportKey icon={Square} label="Stop" onClick={onStop} disabled={transport === 'stopped'} size={size} />
+      <TransportKey icon={Square} label={transport === 'stopped' ? 'Stop: back to bar 1' : 'Stop'} onClick={onStop} size={size} testId="stop" />
       {!compact && (
         <>
           <TransportKey icon={Repeat} label="Loop selected bar" onClick={onToggleLoop} active={loop} size={size} shortcut="C" />

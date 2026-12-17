@@ -1,5 +1,6 @@
 import { BEND_SEMITONES, PPQ, bendTypeOf, isBuiltInKit, isChokeable, isDrumTrack, type BuiltInDrumKitId, type FxChainSettings, type PitchedTrack, type Song, type Track } from '../types/song';
 import { CHOKE_PRESSURE_DELAY, TOONTRACK_CRASH_MUTE } from './drumMap';
+import { gmProgramOf, trackSound } from '../audio/gmInstruments';
 import { barStartTicks, beatTicks, getBarTempo, harmonicPitch, layoutBar, notePitch, tieExtensions } from './timing';
 
 /** GS drum-kit programs: 0 Standard, 16 Power, 25 TR-808, 32 Jazz. */
@@ -52,9 +53,20 @@ function buildTrackChunk(events: MidiEvent[]): number[] {
   return [0x4d, 0x54, 0x72, 0x6b, ...u32(body.length), ...body];
 }
 
-/** General MIDI program for a pitched track (also used for the Guitar Pro export). */
+/**
+ * General MIDI program for a pitched track (also used for the Guitar Pro export): the track's sampled instrument,
+ * so the .mid sounds the same in Windows' GM synth or a DAW. A clean electric played through the app's drive pedals
+ * is written as the overdriven / distortion guitar it sounds like. Classic-synth tracks pick by type and pedals.
+ */
 export function gmProgram(track: PitchedTrack): number {
   const fx: FxChainSettings = track.fxChain;
+  const sound = trackSound(track);
+  if (sound.engine === 'sampled') {
+    if (sound.instrument === 'electric_guitar_clean' && fx.distortion.enabled) return 30;
+    if (sound.instrument === 'electric_guitar_clean' && fx.overdrive.enabled) return 29;
+    if (sound.instrument === 'electric_bass_finger' && (fx.distortion.enabled || fx.overdrive.enabled)) return 34;
+    return gmProgramOf(sound.instrument);
+  }
   switch (track.instrumentType) {
     case 'acoustic-guitar':
       return 25; // Acoustic Guitar (steel)

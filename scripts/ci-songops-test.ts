@@ -33,6 +33,26 @@ import { exportSongToMidi } from '../src/utils/midiExport';
 import { describeMidiImport, importMidi, looksLikeMidi } from '../src/utils/midiImport';
 import { getBarTempo, notePitch } from '../src/utils/timing';
 import type { DrumTrack, TabBeat } from '../src/types/song';
+import { planSeek, playStart, positionAt, stopAction, START_OFFSET } from '../src/audio/transportClock';
+import { findKey, findSongKey, pitchHistogram, TOO_FEW_MESSAGE } from '../src/utils/keyFinder';
+import { keyRange, keyRole, playableNote, clampLowOctave, PC_KEYS, quantizeTake, isBlackKey, lowCMidi } from '../src/utils/keyboardLayout';
+import { keyName, relativeKey, spellScale } from '../src/utils/musicTheory';
+import {
+  GM_INSTRUMENTS,
+  defaultInstrument,
+  importedSound,
+  instrumentForProgram,
+  keptNotes,
+  nearestSample,
+  noteInstrument,
+  playbackRateFor,
+  trackSound,
+} from '../src/audio/gmInstruments';
+import { noteNameToMidi } from '../src/audio/DrumSampler';
+import { InstrumentSampler, resolveNote } from '../src/audio/InstrumentSampler';
+import { readInstrumentList } from './fetch-instruments.mjs';
+import { barNoteSpans, keyboardTrack, recordNote } from '../src/utils/songOps';
+import { gmProgram } from '../src/utils/midiExport';
 import { getBeatAt, moveCursorHorizontal, repeatPreviousBeat, stampPowerChord, toggleNoteFlag, writeFret, type PendingRhythm } from '../src/utils/tabEditing';
 
 let failures = 0;
@@ -394,6 +414,165 @@ const bars = demo.bars.length;
   check(imp.report.drumNotesUnmapped === 1, 'percussion outside the kit is counted');
   check(imp.song.bpm === 120, 'tempo from the tempo map');
 }
+
+// ------------------------------------------------------------------------------------------------ click-to-seek
+
+{
+  const spt = () => 0.001;
+  const stopped = planSeek('stopped', 4, 8, 10, spt);
+  check(stopped.kind === 'start-position' && stopped.bar === 4, 'stopped: a click sets the start position (no audio)');
+  const paused = planSeek('paused', 5, 8, 10, spt);
+  check(paused.kind === 'paused' && paused.pausedAt.barIndex === 5 && paused.pausedAt.tick === 0, 'paused: resume from the clicked bar, tick 0');
+  const playing = planSeek('playing', 6, 8, 12.5, spt);
+  check(
+    playing.kind === 'reschedule' && playing.cursor.bar === 6 && playing.cursor.eventIdx === 0 && playing.cursor.lastScheduledTick === -1 && Math.abs(playing.cursor.barStart - (12.5 + START_OFFSET)) < 1e-9,
+    'playing: the clock restarts at the clicked bar tick 0, just ahead of now',
+  );
+  check(planSeek('playing', 99, 8, 0, spt).kind === 'reschedule' && (planSeek('playing', 99, 8, 0, spt) as { cursor: { bar: number } }).cursor.bar === 7, 'a seek past the end clamps to the last bar');
+  check(playStart(3, 8, null, null).bar === 3 && playStart(3, 8, { barIndex: 5, tick: 120 }, null).tick === 120, 'Play starts at the selected bar, or where it was paused');
+  check(playStart(1, 8, null, { start: 4, end: 6 }).bar === 4, 'a loop pulls the start inside the loop');
+  check(stopAction('playing') === 'stop' && stopAction('paused') === 'stop' && stopAction('stopped') === 'rewind', 'Stop stops; Stop again rewinds to bar 1');
+  const markers = [
+    { barIndex: 2, startTime: 10, secPerTick: 0.001, ticks: 1920 },
+    { barIndex: 6, startTime: 11, secPerTick: 0.001, ticks: 1920 },
+  ];
+  const before = positionAt(markers, 10.5);
+  const after = positionAt(markers, 11.24);
+  check(before?.barIndex === 2 && after?.barIndex === 6 && Math.round(after.tickInBar) === 240, 'after a seek the playhead follows the new bar marker');
+}
+
+// ------------------------------------------------------------------------------------------------ key finder
+
+{
+  // A small song: a riff in one guitar, a root note bass line.
+  const riffSong = (notes: [number, number, number][], bassRoots: number[] = [], bars = 1): Song => {
+    const s = createDemoSong();
+    const gtr = createTrack({ instrumentType: 'electric-guitar', name: 'Gtr', color: '#b85643', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }) as PitchedTrack;
+    const bass = createTrack({ instrumentType: 'bass', name: 'Bass', color: '#7d5e8a', tuningPreset: '4-Str Bass Standard', fxPreset: 'Clean' }) as PitchedTrack;
+    const beat = (track: PitchedTrack, bar: number, pos: number, pitch: number, duration: 1 | 2 | 4 | 8): TabBeat => {
+      const string = track.tuning.findIndex((open) => pitch - open >= 0 && pitch - open <= 12);
+      return { id: `b${bar}-${pos}-${pitch}`, barIndex: bar, position: pos, duration, dotted: false, isRest: false, notes: [{ stringIndex: string + 1, fret: pitch - track.tuning[string], palmMute: false, hammerOn: false, bend: false, slide: false, harmonic: false }] };
+    };
+    const per = new Map<number, number>();
+    gtr.beats = notes.map(([bar, pitch, dur]) => {
+      const pos = per.get(bar) ?? 0;
+      per.set(bar, pos + 1);
+      return beat(gtr, bar, pos, pitch, dur as 1 | 2 | 4 | 8);
+    });
+    bass.beats = bassRoots.map((p, i) => beat(bass, i, 0, p, 1));
+    return { ...s, bars: Array.from({ length: bars }, (_, i) => ({ index: i, numerator: 4, denominator: 4 as const })), tracks: [gtr, bass] };
+  };
+  const dMinor = riffSong([[0, 50, 4], [0, 53, 8], [0, 57, 8], [0, 58, 8], [0, 57, 8], [0, 55, 8], [0, 53, 8], [1, 52, 8], [1, 53, 8], [1, 55, 8], [1, 57, 8], [1, 50, 2], [1, 48, 8]], [38, 38], 2);
+  const dm = findSongKey(dMinor, { start: 0, end: 1 });
+  check(dm.candidates[0]?.name === 'D minor', `D minor riff → ${dm.candidates.map((c) => c.name).join(', ')}`);
+  check(dm.scaleNotes.join(' ') === 'D E F G A Bb C' && dm.relative === 'F major' && dm.outOfKey.length === 0, `D minor scale notes, relative F major (${dm.scaleNotes.join(' ')})`);
+  const eMinor = riffSong([[0, 40, 8], [0, 40, 8], [0, 43, 8], [0, 40, 8], [0, 45, 8], [0, 40, 8], [0, 47, 8], [0, 46, 8], [1, 40, 4], [1, 50, 4], [1, 48, 4], [1, 47, 4]], [28, 28], 2);
+  const em = findSongKey(eMinor, { start: 0, end: 1 });
+  check(em.candidates[0]?.name === 'E minor', `E minor riff (with a chromatic Bb) → ${em.candidates[0]?.name}`);
+  check(em.outOfKey.includes('A#') || em.outOfKey.includes('Bb'), `the passing note is listed as out of key (${em.outOfKey.join(', ')})`);
+  const gMajor = riffSong([[0, 55, 4], [0, 59, 4], [0, 62, 4], [0, 59, 4], [1, 57, 4], [1, 60, 4], [1, 66, 4], [1, 67, 4]], [31, 26], 2);
+  const gm = findSongKey(gMajor, { start: 0, end: 1 });
+  check(gm.candidates[0]?.name === 'G major', `G major line → ${gm.candidates[0]?.name}`);
+  const d5 = riffSong([[0, 38, 1]]);
+  d5.tracks[0] = { ...(d5.tracks[0] as PitchedTrack), beats: [{ ...(d5.tracks[0] as PitchedTrack).beats[0], notes: [
+    { stringIndex: 2, fret: 3, palmMute: false, hammerOn: false, bend: false, slide: false, harmonic: false },
+    { stringIndex: 3, fret: 2, palmMute: false, hammerOn: false, bend: false, slide: false, harmonic: false },
+    { stringIndex: 4, fret: 0, palmMute: false, hammerOn: false, bend: false, slide: false, harmonic: false },
+  ] }] };
+  const pc = findSongKey(d5, { start: 0, end: 0 });
+  check(pc.tooFew && pc.candidates.length > 0 && pc.candidates.every((c) => c.name.startsWith('D') || c.name.startsWith('A') || c.name.startsWith('G')), `a D5 power chord is flagged "${TOO_FEW_MESSAGE}" (${pc.candidates.map((c) => c.name).join(', ')})`);
+  const only = findSongKey(dMinor, { start: 0, end: 1, trackId: dMinor.tracks[1].id });
+  check(only.pitchClasses.join() === '2' && only.tooFew, 'Selected Track Only: just the bass (one pitch class)');
+  const muted = findSongKey({ ...dMinor, tracks: dMinor.tracks.map((t) => ({ ...t, muted: true })) }, { start: 0, end: 1 });
+  check(muted.candidates.length === 0, 'muted tracks are ignored');
+  const h = pitchHistogram(dMinor, { start: 0, end: 1 }).histogram;
+  check(h[2] > h[9] && h[2] > h[5], 'the downbeat and bass bonus make D the heaviest pitch class');
+  check(findKey(new Array(12).fill(0)).candidates.length === 0, 'no notes, no key');
+  check(spellScale(2, 'harmonicMinor').join(' ') === 'D E F G A Bb C#' && spellScale(10, 'major').join(' ') === 'Bb C D Eb F G A' && spellScale(6, 'major').join(' ') === 'F# G# A# B C# D# E#', 'scales are spelled one letter per degree');
+  check(spellScale(9, 'minorPentatonic').join(' ') === 'A C D E G' && keyName(4, 'phrygian') === 'E Phrygian' && relativeKey(2, 'dorian').root === 0, 'pentatonic spelling, mode names, parent keys');
+}
+
+// ------------------------------------------------------------------------------------------------ synth keyboard
+
+{
+  const range = keyRange(3, 2);
+  check(range[0] === 48 && range[range.length - 1] === 72 && range.length === 25, 'phone range C3–C5 (25 keys)');
+  check(keyRange(3, 3)[36] === 84, 'desktop range C3–C6');
+  check(clampLowOctave(9, 3) === 5 && clampLowOctave(0, 2) === 2 && clampLowOctave(6, 2) === 6, 'octave buttons stay within C2 and C8');
+  check(keyRole(62, 2, 'minor') === 'root' && keyRole(65, 2, 'minor') === 'in' && keyRole(66, 2, 'minor') === 'out', 'D minor: D is the root, F in key, F# out');
+  check(keyRole(70, 2, 'minor') === 'in' && keyRole(61, 2, 'harmonicMinor') === 'in' && keyRole(61, 2, 'minor') === 'out', 'Bb is in D minor; C# only in D harmonic minor');
+  check(keyRole(66, 9, 'minorPentatonic') === 'out' && keyRole(67, 9, 'minorPentatonic') === 'in', 'A minor pentatonic: G in, F# out');
+  check(playableNote(66, 2, 'minor', true) === null && playableNote(66, 2, 'minor', false) === 66 && playableNote(65, 2, 'minor', true) === 65, 'Lock to Key ignores out-of-key notes');
+  check(isBlackKey(61) && !isBlackKey(60) && lowCMidi(3) === 48, 'black keys and low C');
+  check(PC_KEYS.KeyZ === 0 && PC_KEYS.KeyS === 1 && PC_KEYS.KeyM === 11 && PC_KEYS.KeyQ === 12 && PC_KEYS.KeyI === 24, 'PC keys: Z–M low octave, Q–I an octave up');
+  const q = quantizeTake(250, 200, 1920, 120);
+  check(q.tick === 240 && q.length === 240 && !q.nextBar, `a take snaps to sixteenths (${q.tick}, ${q.length})`);
+  const late = quantizeTake(1900, 30, 1920, 240);
+  check(late.nextBar && late.tick === 0 && late.length === 240, 'a note at the very end of a bar lands on the next downbeat');
+
+  // Recording into a synth track.
+  const bar = { index: 0, numerator: 4, denominator: 4 as const };
+  let keys = keyboardTrack('#4e7896');
+  check(keys.instrumentType === 'synth' && keys.tuning.length === 8 && trackSound(keys).instrument === 'acoustic_grand_piano', 'a new Keys track: 8 strings, grand piano');
+  keys = recordNote(keys, bar, 240, 62, 240)!;
+  keys = recordNote(keys, bar, 480, 65, 480)!;
+  keys = recordNote(keys, bar, 480, 69, 480)!;
+  const spans = barNoteSpans(keys, bar).map((s) => `${s.start}-${s.end}:${keys.tuning[s.stringIndex - 1] + s.fret}`).sort();
+  check(spans.join(' ') === '240-480:62 480-960:65 480-960:69', `recorded notes land on the grid (${spans.join(' ')})`);
+  const rhythm = keys.beats.filter((b) => b.barIndex === 0).sort((a, b) => a.position - b.position).map((b) => `${b.duration}${b.isRest ? 'r' : ''}`).join(' ');
+  check(rhythm === '8r 8 4', `the bar is rewritten as rest, eighth, quarter chord (${rhythm})`);
+  const long = recordNote(keys, bar, 1440, 72, 720)!;
+  check(barNoteSpans(long, bar).some((s) => s.start === 1440 && s.end === 1920), 'a note held past the bar line is cut at the bar end');
+  const tied = recordNote(keys, bar, 0, 60, 600)!;
+  const tiedSpan = barNoteSpans(tied, bar).find((s) => s.start === 0);
+  check(tiedSpan?.end === 600 && tied.beats.some((b) => b.notes.some((n) => n.tied)), 'a 5-sixteenth note is written as tied notes');
+  check(recordNote(keys, bar, 0, 10, 120) === null, 'a pitch below the instrument is refused');
+}
+
+// ------------------------------------------------------------------------------------------------ GM instruments
+
+await (async () => {
+  check(noteNameToMidi('C4') === 60 && noteNameToMidi('Bb3') === 58 && noteNameToMidi('Db2') === 37 && noteNameToMidi('A0') === 21, 'MIDI.js note names: C4 = 60, flats');
+  check(nearestSample([40, 43, 46], 44) === 43 && nearestSample([40, 43, 46], 45) === 46 && nearestSample([40, 43], 41.4) === 40, 'nearest sample');
+  check(Math.abs(playbackRateFor(43, 44) - Math.pow(2, 1 / 12)) < 1e-12 && playbackRateFor(60, 60) === 1, 'pitch shift by playbackRate');
+  const r = resolveNote([40, 43, 46], 30);
+  check(r?.sample === 40 && r.rate < 1, 'below the range: the lowest sample shifted down');
+  for (const inst of GM_INSTRUMENTS) {
+    const kept = keptNotes(inst);
+    const maxGap = Math.max(...kept.slice(1).map((n, i) => n - kept[i]));
+    if (maxGap > 3 || kept[0] !== inst.range[0] || kept[kept.length - 1] !== inst.range[1]) check(false, `${inst.id}: kept notes cover its range every 3 semitones`);
+  }
+  check(true, `${GM_INSTRUMENTS.length} instruments keep a sample at most every 3 semitones`);
+  const fromScript = readInstrumentList();
+  check(
+    fromScript.length === GM_INSTRUMENTS.length && fromScript.every((s: { id: string; file: string; range: number[] }) => GM_INSTRUMENTS.some((i) => i.id === s.id && i.file === s.file && i.range[0] === s.range[0] && i.range[1] === s.range[1])),
+    'scripts/fetch-instruments.mjs reads the same list as gmInstruments.ts',
+  );
+  check(defaultInstrument('bass') === 'electric_bass_finger' && defaultInstrument('electric-guitar') === 'electric_guitar_clean', 'default instruments per track type');
+  check(noteInstrument('electric_guitar_clean', true) === 'electric_guitar_muted' && noteInstrument('distortion_guitar', true) === 'distortion_guitar', 'palm mutes on a clean electric use the muted-guitar samples');
+  check(instrumentForProgram(0, 'synth') === 'acoustic_grand_piano' && instrumentForProgram(52, 'synth') === 'choir_aahs' && instrumentForProgram(91, 'synth') === 'pad_2_warm', 'GM program → instrument');
+  check(importedSound(30, 'electric-guitar') === undefined && importedSound(4, 'synth')?.instrument === 'electric_piano_1', 'imported driven guitars keep the clean samples (the pedals add the drive)');
+  const gtr = createTrack({ instrumentType: 'electric-guitar', name: 'G', color: '#b85643', tuningPreset: '6-Str Standard E', fxPreset: 'High-Gain Distortion' }) as PitchedTrack;
+  check(gmProgram(gtr) === 30 && gmProgram({ ...gtr, sound: { engine: 'sampled', instrument: 'acoustic_guitar_steel' } }) === 25, 'MIDI export writes the program of the track’s sound');
+  check(gmProgram({ ...createTrack({ instrumentType: 'synth', name: 'K', color: '#588568', tuningPreset: '6-Str Standard E', fxPreset: 'Clean' }), sound: { engine: 'sampled', instrument: 'choir_aahs' } } as PitchedTrack) === 52, 'a choir synth track exports GM program 53 (choir aahs)');
+  const exported = Array.from(exportSongToMidi({ ...createDemoSong(), tracks: [{ ...gtr, sound: { engine: 'sampled', instrument: 'electric_piano_1' } }] }));
+  check(exported.some((b, i) => (b & 0xf0) === 0xc0 && exported[i + 1] === 4), 'the .mid carries the program change');
+  const loaded = normalizeSong(JSON.parse(JSON.stringify({ ...createDemoSong(), tracks: [{ ...gtr, sound: { engine: 'classic' } }, { ...gtr, id: 'x', sound: { engine: 'sampled', instrument: 'nope' } }] })));
+  check(trackSound(loaded.tracks[0] as PitchedTrack).engine === 'classic' && (loaded.tracks[1] as PitchedTrack).sound === undefined, 'the sound engine is saved; unknown instruments fall back to the default');
+
+  // Fallback: placeholders, missing files and broken loaders never throw; play() returns null (the synth plays).
+  const ctx = { decodeAudioData: () => Promise.reject(new Error('bad')) } as unknown as BaseAudioContext;
+  const sampler = new InstrumentSampler({
+    choir_aahs: async () => 'if (typeof(MIDI) === "undefined") var MIDI = {}; MIDI.Soundfont.choir_aahs = {};',
+    pad_2_warm: async () => {
+      throw new Error('offline');
+    },
+    electric_piano_1: async () => '"C4": "data:audio/mp3;base64,AAAA"',
+  });
+  const results = await Promise.all([sampler.ensure(ctx, 'choir_aahs'), sampler.ensure(ctx, 'pad_2_warm'), sampler.ensure(ctx, 'electric_piano_1'), sampler.ensure(ctx, 'acoustic_grand_piano')]);
+  check(results.every((ok) => ok === false), 'placeholder, failed download, undecodable and missing instruments report unavailable');
+  check(sampler.status('pad_2_warm') === 'unavailable' && sampler.play(ctx as unknown as AudioContext, {} as AudioNode, 'pad_2_warm', { time: 0, duration: 1, midi: 60, velocity: 1 }) === null, 'an unavailable instrument plays nothing (the classic synth takes over)');
+})();
 
 console.log(failures === 0 ? 'ALL SONG OPERATION TESTS PASSED' : `${failures} SONG OPERATION TEST(S) FAILED`);
 process.exit(failures === 0 ? 0 : 1);

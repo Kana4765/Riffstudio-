@@ -158,8 +158,19 @@ interface TrackBase {
   solo: boolean;
 }
 
+/**
+ * How a pitched track sounds: a sampled General MIDI instrument (the default) or the classic synth (Karplus-Strong
+ * strings / synth keys, tight for palm-muted chugs). `instrument` is a GM instrument id (src/audio/gmInstruments.ts).
+ */
+export interface TrackSound {
+  engine: 'sampled' | 'classic';
+  instrument?: string;
+}
+
 export interface PitchedTrack extends TrackBase {
   instrumentType: PitchedInstrumentType;
+  /** Missing on older projects: the sampled default instrument of the track type. */
+  sound?: TrackSound;
   /** MIDI pitches ordered from highest string to lowest string. */
   tuning: number[];
   tuningPreset: string;

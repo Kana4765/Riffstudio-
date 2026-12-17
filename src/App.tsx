@@ -6,6 +6,8 @@ import {
   FileMusic,
   FolderOpen,
   Keyboard,
+  Piano,
+  Search,
   Settings2,
   LayoutGrid,
   ListMusic,
@@ -34,6 +36,11 @@ import { Mixer } from './components/studio/Mixer';
 import { KitPicker, Pedalboard } from './components/studio/SoundPanels';
 import { NoteKeypad, StringStrip, TabToolbar, cursorStatus, type EditorRhythmState } from './components/studio/TabEditor';
 import { ThemeSwitcher } from './components/ThemeSwitcher';
+import { DEFAULT_KEYBOARD, KeyboardPanel, type KeyboardSettings } from './components/studio/KeyboardPanel';
+import { KeyFinderDialog } from './components/studio/KeyFinderDialog';
+import { findSongKey, TOO_FEW_MESSAGE } from './utils/keyFinder';
+import { REC_GRIDS, quantizeTake } from './utils/keyboardLayout';
+import { SCALE_IDS } from './utils/musicTheory';
 import { HarmonizeDialog, NEW_HARMONY_TRACK, TransposeDialog, type HarmonizeChoice } from './components/studio/PitchTools';
 import { Lcd, TempoChangePanel, Transport } from './components/studio/Transport';
 import { TuningEditor } from './components/studio/TuningEditor';
@@ -53,8 +60,11 @@ import {
   type RecentProject,
 } from './services/recentProjects';
 import { playheadStore } from './state/playhead';
+import { stopAction } from './audio/transportClock';
+import { trackSound } from './audio/gmInstruments';
 import { useSongHistory } from './state/useSongHistory';
 import {
+  PPQ,
   clampBpm,
   isBuiltInKit,
   isDrumTrack,
@@ -86,6 +96,9 @@ import {
   setTempoFromBar,
   stampGroove,
   transposeBars,
+  keyboardTrack,
+  recordNote,
+  setTrackSound,
   type GrooveId,
   type SongSection,
   applyCustomTuning,
@@ -122,12 +135,32 @@ import {
   type PendingRhythm,
   type TabCursor,
 } from './utils/tabEditing';
-import { clamp, uid } from './utils/timing';
+import { barTicks, clamp, getBarTempo, uid } from './utils/timing';
 
 const DIGIT_WINDOW_MS = 600;
 const AUTOSAVE_DEBOUNCE_MS = 800;
 const ARRANGE_HEIGHT_KEY = 'riffforge_arrangement_height';
 const ZOOM_KEY = 'riffforge_arrangement_zoom';
+const KEYBOARD_KEY = 'riffforge_keyboard';
+
+function readKeyboard(): KeyboardSettings {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(KEYBOARD_KEY) ?? 'null') as Partial<KeyboardSettings> | null;
+    if (!raw || typeof raw !== 'object') return DEFAULT_KEYBOARD;
+    return {
+      ...DEFAULT_KEYBOARD,
+      ...(Number.isInteger(raw.root) && raw.root! >= 0 && raw.root! < 12 ? { root: raw.root } : {}),
+      ...(raw.scale && SCALE_IDS.includes(raw.scale) ? { scale: raw.scale } : {}),
+      ...(typeof raw.lock === 'boolean' ? { lock: raw.lock } : {}),
+      ...(typeof raw.labels === 'boolean' ? { labels: raw.labels } : {}),
+      ...(typeof raw.voice === 'string' ? { voice: raw.voice } : {}),
+      ...(Number.isInteger(raw.lowOctave) ? { lowOctave: raw.lowOctave } : {}),
+      ...(raw.grid === 8 || raw.grid === 16 ? { grid: raw.grid } : {}),
+    };
+  } catch {
+    return DEFAULT_KEYBOARD;
+  }
+}
 const AUTO_ADVANCE_KEY = 'riffforge_auto_advance';
 
 type View = 'home' | 'studio';
@@ -268,6 +301,11 @@ export default function App() {
   useEffect(() => writeNumber(AUTO_ADVANCE_KEY, autoAdvance ? 1 : 0), [autoAdvance]);
   const [tuningEditorOpen, setTuningEditorOpen] = useState(false);
   const [transposeOpen, setTransposeOpen] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [keyboard, setKeyboard] = useState<KeyboardSettings>(readKeyboard);
+  const [keyFinderOpen, setKeyFinderOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [recTrackId, setRecTrackId] = useState<string | null>(null);
   const [harmonizeOpen, setHarmonizeOpen] = useState(false);
   /** Last fret written: the root for a power chord stamped on an empty string. */
   const lastFret = useRef(0);
@@ -312,7 +350,7 @@ export default function App() {
     setKitStatusKey(engine.drumKitStatusKey);
     return engine.subscribe(() => {
       setTransport(engine.transportState);
-      setKitStatusKey(engine.drumKitStatusKey);
+      setKitStatusKey(engine.drumKitStatusKey + engine.instrumentStatusKey);
     });
   }, [engine]);
   useEffect(() => engine.setSong(song), [engine, song]);
@@ -336,16 +374,36 @@ export default function App() {
     return () => cancelAnimationFrame(raf);
   }, [transport, engine]);
 
+  // Play starts at the selected bar (the first bar of a range): every click on a bar also moves the start there.
   const playPause = useCallback(() => {
     if (engine.transportState === 'playing') engine.pause();
-    else void engine.play(cursor.barIndex);
-  }, [engine, cursor.barIndex]);
+    else void engine.play(selection.start);
+  }, [engine, selection.start]);
+
+  /** Click-to-seek: jumps the playhead to a bar while playing or paused (stopped, the selected bar is the start). */
+  const seek = useCallback((barIndex: number) => engine.seek(barIndex), [engine]);
+  /** Seek for clicks inside a bar (tab, drum grid): only when it's another bar than the one playing. */
+  const seekIfOtherBar = useCallback(
+    (barIndex: number) => {
+      if (engine.getPosition()?.barIndex !== barIndex) engine.seek(barIndex);
+    },
+    [engine],
+  );
+
+  /** DAW-style Stop: stop (back to the selected bar); pressed again while stopped, back to bar 1. */
+  const stopOrRewind = useCallback(() => {
+    if (stopAction(engine.transportState) === 'rewind') {
+      setBarRange(null);
+      setCursor((c) => ({ ...c, barIndex: 0, position: 0 }));
+    } else engine.stop();
+  }, [engine]);
 
   const toStart = useCallback(() => {
-    const wasPlaying = engine.transportState === 'playing';
-    engine.stop();
+    // Playing: jump straight to bar 1 without stopping (a seek); otherwise bar 1 becomes the start position.
+    if (engine.transportState === 'paused') engine.stop();
+    setBarRange(null);
     setCursor((c) => ({ ...c, barIndex: 0, position: 0 }));
-    if (wasPlaying) void engine.play(0);
+    engine.seek(0);
   }, [engine]);
 
   // ---------------------------------------------------------------- projects, home page & auto-save
@@ -756,7 +814,13 @@ export default function App() {
     [commit],
   );
 
-  const selectSection = useCallback((s: SongSection) => selectRange(s.start, s.end), [selectRange]);
+  const selectSection = useCallback(
+    (s: SongSection) => {
+      selectRange(s.start, s.end);
+      engine.seek(s.start);
+    },
+    [selectRange, engine],
+  );
 
   const duplicateSection = useCallback(
     (sec: SongSection) => {
@@ -826,6 +890,93 @@ export default function App() {
       notify(`${groove?.label ?? 'Groove'} on ${rangeText(r)}: ${groove?.description ?? ''}`, 'info', { label: 'Undo', run: history.undo });
     },
     [commit, selection, activeTrack.id, notify, history.undo],
+  );
+
+  // ---------------------------------------------------------------- synth keyboard, key finder, recording
+  const changeKeyboard = useCallback((patch: Partial<KeyboardSettings>) => {
+    setKeyboard((k) => {
+      const next = { ...k, ...patch };
+      try {
+        window.localStorage.setItem(KEYBOARD_KEY, JSON.stringify(next));
+      } catch {
+        // storage unavailable
+      }
+      return next;
+    });
+  }, []);
+  useEffect(() => {
+    if (keyboardOpen) void engine.prepareKeyboard(keyboard.voice);
+  }, [engine, keyboardOpen, keyboard.voice]);
+  useEffect(() => {
+    if (!keyboardOpen) {
+      engine.allKeyboardNotesOff();
+      setRecording(false);
+    }
+  }, [engine, keyboardOpen]);
+
+  const detectKey = useCallback(() => {
+    const r = selection;
+    const result = findSongKey(song, { start: r.start, end: r.end });
+    const best = result.candidates[0];
+    if (!best) {
+      notify(`No guitar, bass or synth notes in ${rangeText(r)}`, 'error');
+      return;
+    }
+    changeKeyboard({ root: best.root, scale: best.scale });
+    notify(`${rangeText(r)}: ${best.name} (${Math.round(best.confidence * 100)}%)${result.tooFew ? ` · ${TOO_FEW_MESSAGE}` : ''}`);
+  }, [selection, song, changeKeyboard, notify]);
+
+  /** Track that recorded notes go to: the active synth track, else the one made for recording. */
+  const recTarget = (isPitchedTrack(activeTrack) && activeTrack.instrumentType === 'synth' ? activeTrack : null) ?? song.tracks.find((t) => t.id === recTrackId && isPitchedTrack(t)) ?? null;
+  const recTargetRef = useRef(recTarget);
+  recTargetRef.current = recTarget;
+  const takeId = useRef(0);
+  const heldNotes = useRef(new Map<number, { midi: number; barIndex: number; tick: number; at: number }>());
+
+  const toggleRec = useCallback(() => {
+    if (recording) {
+      setRecording(false);
+      return;
+    }
+    takeId.current += 1;
+    if (!recTargetRef.current) {
+      const track = keyboardTrack(TRACK_COLORS[(song.tracks.length + 2) % TRACK_COLORS.length]);
+      commit((s) => ({ ...s, tracks: [...s.tracks, track] }), `rec-${takeId.current}`);
+      setRecTrackId(track.id);
+      notify(`Recording into a new synth track, ${track.name}`);
+    }
+    setRecording(true);
+    if (engine.transportState !== 'playing') void engine.play(selection.start);
+  }, [recording, song.tracks.length, commit, notify, engine, selection.start]);
+
+  const keyboardNoteOn = useCallback(
+    (midi: number) => {
+      const handle = engine.keyboardNoteOn(midi, keyboard.voice);
+      const pos = engine.getPosition();
+      if (recording && pos) heldNotes.current.set(handle, { midi, barIndex: pos.barIndex, tick: pos.tickInBar, at: performance.now() });
+      return handle;
+    },
+    [engine, keyboard.voice, recording],
+  );
+
+  const keyboardNoteOff = useCallback(
+    (handle: number) => {
+      engine.keyboardNoteOff(handle);
+      const note = heldNotes.current.get(handle);
+      heldNotes.current.delete(handle);
+      const target = recTargetRef.current;
+      if (!note || !target) return;
+      const bar = song.bars[note.barIndex];
+      if (!bar) return;
+      const heldTicks = ((performance.now() - note.at) / 1000) * ((getBarTempo(song, note.barIndex) * speed * PPQ) / 60);
+      const q = quantizeTake(note.tick, heldTicks, barTicks(bar), REC_GRIDS[keyboard.grid]);
+      const barIndex = q.nextBar ? (note.barIndex + 1 < song.bars.length ? note.barIndex + 1 : 0) : note.barIndex;
+      commit(
+        (s) => updateTrack(s, target.id, (t) => (isPitchedTrack(t) ? (recordNote(t, s.bars[barIndex], q.tick, note.midi, q.length) ?? t) : t)),
+        `rec-${takeId.current}`,
+      );
+    },
+    [engine, song, speed, keyboard.grid, commit],
   );
 
   const exportSongJson = useCallback(
@@ -935,6 +1086,10 @@ export default function App() {
     const lower = key.length === 1 ? key.toLowerCase() : key;
     if (lower === 'c') {
       setLoop((l) => !l);
+      return;
+    }
+    if (lower === 'k' && e.shiftKey) {
+      setKeyboardOpen((o) => !o);
       return;
     }
     if (lower === 'k') {
@@ -1222,6 +1377,24 @@ export default function App() {
         fitsActiveTrack: clipboard.scope === 'all' || (clipboard.tracks[0]?.kind === 'drums') === isDrumTrack(activeTrack),
       }
     : null;
+  const keyboardEl = keyboardOpen ? (
+    <KeyboardPanel
+      settings={keyboard}
+      onChange={changeKeyboard}
+      onNoteOn={keyboardNoteOn}
+      onNoteOff={keyboardNoteOff}
+      onDetect={detectKey}
+      onOpenKeyFinder={() => setKeyFinderOpen(true)}
+      recording={recording}
+      onToggleRec={toggleRec}
+      recTarget={recTarget?.name ?? 'a new Keys track'}
+      selectionText={rangeText(selection)}
+      onClose={() => setKeyboardOpen(false)}
+      isMobile={isMobile}
+      touch={touch}
+    />
+  ) : null;
+
   const barMenu = (size: 'sm' | 'md' | 'lg' = 'sm') => (
     <BarMenu
       bars={song.bars}
@@ -1248,6 +1421,7 @@ export default function App() {
       pitched={pitchedTrack !== null}
       onTranspose={() => setTransposeOpen(true)}
       onHarmonize={() => setHarmonizeOpen(true)}
+      onKeyFinder={() => setKeyFinderOpen(true)}
       touch={touch}
     />
   );
@@ -1268,7 +1442,7 @@ export default function App() {
       size={size}
       compact={compact}
       onPlayPause={playPause}
-      onStop={() => engine.stop()}
+      onStop={stopOrRewind}
       onToStart={toStart}
       onToggleLoop={() => setLoop((l) => !l)}
       onToggleMetronome={() => setMetronome((m) => !m)}
@@ -1304,7 +1478,10 @@ export default function App() {
       onZoom={setZoom}
       touch={touch}
       compact={isMobile}
-      onSelect={selectTrackBar}
+      onSelect={(id, bar) => {
+        selectTrackBar(id, bar);
+        seek(bar);
+      }}
       onOpen={(id, bar) => {
         selectTrackBar(id, bar);
         if (isMobile) setMobileTab('edit');
@@ -1312,6 +1489,7 @@ export default function App() {
       }}
       onSelectBar={selectBar}
       onSelectRange={selectRange}
+      onSeek={seek}
       onTrackChange={(id, patch) => changeTrack(id, patch)}
       onRename={setRenameTrackId}
       onRecolor={setColorTrackId}
@@ -1376,7 +1554,10 @@ export default function App() {
           onDelete={deleteAction}
         />
       )}
-      <TabViewer song={song} track={pitchedTrack} cursor={cursor} isPlaying={transport === 'playing'} onSelect={selectBeat} />
+      <TabViewer song={song} track={pitchedTrack} cursor={cursor} isPlaying={transport === 'playing'} onSelect={(bar, position, stringIndex) => {
+          selectBeat(bar, position, stringIndex);
+          seekIfOtherBar(bar);
+        }} />
       {keypadOpen && (
         <NoteKeypad
           safeBottom={!isMobile}
@@ -1404,7 +1585,10 @@ export default function App() {
       track={activeTrack}
       selectedBar={cursor.barIndex}
       touch={touch}
-      onSelectBar={selectBar}
+      onSelectBar={(b) => {
+        selectBar(b);
+        seekIfOtherBar(b);
+      }}
       onChangeHits={changeDrumHits}
       onAudition={auditionDrum}
       kitLabel={
@@ -1426,6 +1610,8 @@ export default function App() {
       onChange={changeFx}
       onPreset={(preset) => updatePitched((t) => applyFxPreset(t, preset))}
       onTest={() => void engine.auditionTestChord(pitchedTrack)}
+      onSound={(patch) => updatePitched((t) => setTrackSound(t, patch))}
+      instrumentStatus={engine.instrumentStatus(trackSound(pitchedTrack).instrument)}
     />
   ) : isDrumTrack(activeTrack) ? (
     <KitPicker
@@ -1479,6 +1665,18 @@ export default function App() {
           onApply={(pitches) => updatePitched((t) => applyCustomTuning(t, pitches))}
         />
       )}
+      <KeyFinderDialog
+        open={keyFinderOpen}
+        song={song}
+        range={selection}
+        activeTrack={activeTrack}
+        touch={touch}
+        onClose={() => setKeyFinderOpen(false)}
+        onUseInKeyboard={(root, scale) => {
+          changeKeyboard({ root, scale });
+          setKeyboardOpen(true);
+        }}
+      />
       {pitchedTrack && (
         <TransposeDialog
           open={transposeOpen}
@@ -1567,6 +1765,7 @@ export default function App() {
           )}
           <IconButton icon={Undo2} label="Undo" onClick={history.undo} disabled={!history.canUndo} size="lg" />
           <IconButton icon={Redo2} label="Redo" onClick={history.redo} disabled={!history.canRedo} size="lg" />
+          {!short && <IconButton icon={Piano} label="Synth keyboard" active={keyboardOpen} onClick={() => setKeyboardOpen((o) => !o)} size="lg" testId="keyboard-toggle" />}
           <MenuButton
             label="More"
             icon={MoreHorizontal}
@@ -1576,6 +1775,8 @@ export default function App() {
             items={[
               { label: 'Loop selected bar', icon: Repeat, checked: loop, onSelect: () => setLoop((l) => !l) },
               { label: 'Metronome', icon: Timer, checked: metronome, onSelect: () => setMetronome((m) => !m) },
+              { label: 'Synth keyboard', icon: Piano, checked: keyboardOpen, onSelect: () => setKeyboardOpen((o) => !o), testId: 'more-keyboard' },
+              { label: 'Key Finder…', icon: Search, onSelect: () => setKeyFinderOpen(true), testId: 'more-keyfinder' },
               { separator: true },
               ...fileItems,
               { separator: true },
@@ -1591,6 +1792,7 @@ export default function App() {
           {mobileTab === 'sound' && sound}
           {mobileTab === 'mixer' && mixer}
         </main>
+        {keyboardEl}
 
         {!short && (
           <div className="hi flex h-14 shrink-0 items-center justify-between gap-2 border-t border-line bg-ink-900 px-2">
@@ -1652,6 +1854,7 @@ export default function App() {
           {lcdEl(false)}
         </div>
         <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
+          <IconButton icon={Piano} label="Keyboard" shortcut="Shift+K" showLabel active={keyboardOpen} onClick={() => setKeyboardOpen((o) => !o)} testId="keyboard-toggle" />
           <MenuButton label="Export" icon={Download} items={fileItems} testId="export-menu" showLabel />
           <MenuButton
             label="Settings"
@@ -1736,6 +1939,7 @@ export default function App() {
             {lowerTab === 'mixer' && mixer}
           </div>
         </section>
+        {keyboardEl}
       </div>
       {overlays}
     </div>

@@ -15,6 +15,7 @@ import {
   type DrumTrack,
   type Duration,
   type PitchedInstrumentType,
+  type TrackSound,
   type PitchedTrack,
   type Song,
   type TabBeat,
@@ -25,6 +26,7 @@ import {
 import { decomposeRest, sanitizedNotes } from './alphaTexGenerator';
 import { gmProgram } from './midiExport';
 import { DRUM_FOLD } from './drumMap';
+import { importedSound } from '../audio/gmInstruments';
 import { cleanLabel } from './songOps';
 import { barTicks, getBarTempo, layoutBar, uid } from './timing';
 
@@ -187,6 +189,11 @@ function fxPresetFor(type: PitchedInstrumentType, program: number): FxPresetName
   return 'Clean';
 }
 
+function soundFor(program: number, type: PitchedInstrumentType): { sound?: TrackSound } {
+  const sound = importedSound(program, type);
+  return sound ? { sound } : {};
+}
+
 function tuningPresetName(tuning: number[]): string {
   return tuningName(tuning);
 }
@@ -316,6 +323,7 @@ function importPitchedTrack(at: alphaTab.model.Track, order: number[], index: nu
     tuning,
     tuningPreset: stringed ? tuningPresetName(tuning) : CUSTOM_PRESET,
     fxChain: createFxChain(fxPresetFor(type, program)),
+    ...soundFor(program, type),
     beats,
   };
 }

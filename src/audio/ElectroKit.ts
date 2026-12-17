@@ -99,6 +99,14 @@ export class ElectroKit {
       release(time: number) {
         if (time >= releasedAt || time >= end) return;
         releasedAt = time;
+        if (time < start) {
+          // Released before it started (a seek flushed it): never sound.
+          for (const g of gains) {
+            g.gain.cancelScheduledValues(time);
+            g.gain.setValueAtTime(0, time);
+          }
+          return;
+        }
         const at = Math.max(time, start + 0.002);
         for (const g of gains) {
           g.gain.cancelScheduledValues(at);

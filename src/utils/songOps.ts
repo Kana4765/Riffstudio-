@@ -41,8 +41,11 @@ import {
   type TimeSigDenominator,
   type TimeSigNumerator,
   type Track,
+  type TrackSound,
 } from '../types/song';
-import { barTicks, clamp, getBarTempo, notePitch, uid } from './timing';
+import { isGmInstrumentId } from '../audio/gmInstruments';
+import { buildBarBeats, type BarNote } from './barBuilder';
+import { barTicks, clamp, getBarTempo, layoutBar, notePitch, uid } from './timing';
 
 export interface NewTrackOptions {
   instrumentType: InstrumentType;
@@ -385,8 +388,24 @@ function normalizeTrack(v: unknown, bars: Bar[], index: number): Track | null {
     tuning: safeTuning,
     tuningPreset: str(v.tuningPreset, 'Custom'),
     fxChain: normalizeFx(v.fxChain),
+    ...normalizeSound(v.sound),
     beats: renumberAllPositions(beats),
   };
+}
+
+/** Keeps a valid `sound` (classic engine, or a known GM instrument); anything else means the sampled default. */
+function normalizeSound(v: unknown): { sound?: TrackSound } {
+  if (!isRec(v)) return {};
+  const engine = v.engine === 'classic' ? 'classic' : 'sampled';
+  const instrument = isGmInstrumentId(v.instrument) ? v.instrument : undefined;
+  if (engine === 'sampled' && !instrument) return {};
+  return { sound: { engine, ...(instrument ? { instrument } : {}) } };
+}
+
+/** Sets a pitched track's sound engine and/or sampled instrument. */
+export function setTrackSound(track: PitchedTrack, sound: Partial<TrackSound>): PitchedTrack {
+  const current = track.sound ?? { engine: 'sampled' as const };
+  return { ...track, sound: { ...current, ...sound } };
 }
 
 /** Re-numbers beat positions to 0..n-1 per bar, preserving order. */
@@ -977,4 +996,56 @@ export function toggleChoke(hit: DrumHit): DrumHit {
     return rest;
   }
   return { ...hit, choke: true };
+}
+
+// ------------------------------------------------------------------------------------------------ keyboard recording
+
+/** A bar of a pitched track as note spans (ticks from the bar start); tied notes are merged into the note they continue. */
+export function barNoteSpans(track: PitchedTrack, bar: Bar): BarNote[] {
+  const spans: BarNote[] = [];
+  for (const laid of layoutBar(track, bar).beats) {
+    if (!laid.fits || laid.beat.isRest) continue;
+    for (const n of laid.beat.notes) {
+      const end = laid.startTick + laid.ticks;
+      const open = n.tied ? spans.find((s) => s.stringIndex === n.stringIndex && s.fret === n.fret && s.end === laid.startTick) : undefined;
+      if (open) {
+        open.end = end;
+        continue;
+      }
+      const { stringIndex, fret, ...flags } = n;
+      spans.push({ start: laid.startTick, end, stringIndex, fret, flags, ...(n.tied ? { tiedIn: true } : {}) });
+    }
+  }
+  return spans;
+}
+
+/**
+ * Writes one recorded note (Synth Keyboard capture) into a bar: `tick` and `length` are already on the grid. The
+ * note goes on a free string near the bar's other notes; the bar is rewritten around it with ties where needed.
+ * Returns null when no string can play the pitch at that moment.
+ */
+export function recordNote(track: PitchedTrack, bar: Bar, tick: number, pitch: number, length: number): PitchedTrack | null {
+  const total = barTicks(bar);
+  const start = Math.max(0, Math.min(total - 1, Math.round(tick)));
+  const end = Math.min(total, start + Math.max(1, Math.round(length)));
+  const spans = barNoteSpans(track, bar);
+  const pitchOf = (s: BarNote) => track.tuning[s.stringIndex - 1] + s.fret;
+  const same = spans.find((s) => s.start === start && pitchOf(s) === pitch);
+  if (same) same.end = Math.max(same.end, end);
+  else {
+    const used = new Set(spans.filter((s) => s.start < end && s.end > start).map((s) => s.stringIndex));
+    const fretted = spans.filter((s) => s.fret > 0);
+    const hand = fretted.length ? fretted.reduce((a, s) => a + s.fret, 0) / fretted.length : 3;
+    const spot = placePitch(track.tuning, pitch, used, hand, -1);
+    if (!spot) return null;
+    spans.push({ start, end, ...spot });
+  }
+  const beats = buildBarBeats(spans, bar.index, total);
+  return { ...track, beats: [...track.beats.filter((b) => b.barIndex !== bar.index), ...beats] };
+}
+
+/** A new synth track for keyboard recording: wide 8-string range (F#1–E6) so the whole keyboard fits. */
+export function keyboardTrack(color: string): PitchedTrack {
+  const t = createTrack({ instrumentType: 'synth', name: 'Keys', color, tuningPreset: '8-Str Standard F#', fxPreset: 'Clean' }) as PitchedTrack;
+  return { ...t, sound: { engine: 'sampled', instrument: 'acoustic_grand_piano' } };
 }

@@ -1,4 +1,4 @@
-import { ArrowUpDown, ChevronDown, ChevronLeft, ClipboardPaste, Clock, Copy, CopyPlus, Eraser, Flag, Gauge, Layers, Plus, Repeat, Trash2 } from 'lucide-react';
+import { ArrowUpDown, ChevronDown, ChevronLeft, ClipboardPaste, Clock, Copy, CopyPlus, Eraser, Flag, Gauge, Layers, Plus, Repeat, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { TRACK_COLORS } from '../../constants/presets';
 import { BAR_NOTE_MAX, MAX_BPM, MIN_BPM, SECTION_MAX, SECTION_NAMES, clampBpm, type Bar, type TimeSigDenominator, type TimeSigNumerator } from '../../types/song';
@@ -49,6 +49,8 @@ interface BarMenuProps {
   pitched: boolean;
   onTranspose: () => void;
   onHarmonize: () => void;
+  /** Key Finder for the selected bars. */
+  onKeyFinder: () => void;
   touch?: boolean;
   size?: 'sm' | 'md' | 'lg';
 }
@@ -82,6 +84,7 @@ export function BarMenu({
   pitched,
   onTranspose,
   onHarmonize,
+  onKeyFinder,
   touch,
   size = 'sm',
 }: BarMenuProps) {
@@ -171,6 +174,7 @@ export function BarMenu({
                 testId: 'bar-section',
               },
               { label: multi ? 'Loop these bars' : 'Loop this bar', icon: Repeat, checked: loop, onSelect: run(onToggleLoop) },
+              { label: multi ? 'Find the key of these bars…' : 'Find the key of this bar…', icon: Search, onSelect: run(onKeyFinder), testId: 'bar-keyfinder' },
               { separator: true },
               { label: 'Transpose…', icon: ArrowUpDown, disabled: !pitched, onSelect: run(onTranspose), testId: 'bar-transpose' },
               { label: 'Harmonize…', icon: Layers, disabled: !pitched, onSelect: run(onHarmonize), testId: 'bar-harmonize' },
@@ -446,6 +450,8 @@ const SHORTCUTS: [string, string[]][] = [
   ['Go to start', ['Home']],
   ['Loop selected bar', ['C']],
   ['Metronome', ['K']],
+  ['Synth keyboard (open / close)', ['Shift', 'K']],
+  ['Keyboard notes (while it is open)', ['Z', '…', 'M', '|', 'Q', '…', 'I']],
   ['Undo', ['Ctrl', 'Z']],
   ['Redo', ['Ctrl', 'Y']],
   ['Save project file', ['Ctrl', 'S']],

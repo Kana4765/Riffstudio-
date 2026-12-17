@@ -16,13 +16,15 @@ import { GuitarFxChain } from './GuitarFxChain';
 import { drumSampler, type DrumKitStatus } from './DrumSampler';
 import { ElectroKit } from './ElectroKit';
 import { DrumBus, SynthKit, calibrateFeedbackLoop, type StringInstrument, type VoiceHandle } from './Synthesizers';
+import { noteInstrument, trackSound, type GmInstrumentId } from './gmInstruments';
+import { playGuideVoice } from './GuideVoice';
+import { instrumentSampler } from './instrumentSampler.default';
+import { START_OFFSET, planSeek, playStart, positionAt, type BarMarker, type TransportState } from './transportClock';
 
 /** Scheduler wake-up interval (ms). */
 const LOOKAHEAD_MS = 25;
 /** How far ahead of the audio clock events are scheduled (s). */
 const SCHEDULE_AHEAD = 0.1;
-/** Start offset so the first events are never scheduled in the past (s). */
-const START_OFFSET = 0.06;
 
 export type BarEvent =
   | {
@@ -49,12 +51,6 @@ export type BarEvent =
   | { kind: 'drum'; tick: number; trackId: string; midiNote: number; velocity: number; choke?: boolean }
   | { kind: 'click'; tick: number; accent: boolean };
 
-interface BarMarker {
-  barIndex: number;
-  startTime: number;
-  secPerTick: number;
-  ticks: number;
-}
 
 export interface PlaybackPosition {
   barIndex: number;
@@ -62,7 +58,7 @@ export interface PlaybackPosition {
   isPlaying: boolean;
 }
 
-export type TransportState = 'stopped' | 'playing' | 'paused';
+export type { TransportState } from './transportClock';
 
 /**
  * Extra gain on drum tracks so a kit sits level with distorted guitars at equal fader settings. Drums are
@@ -310,6 +306,9 @@ export function createMasterBus(
   return { master, limiter };
 }
 
+/** What the Synth Keyboard plays: the vocal-guide synth or a sampled GM instrument. */
+export type KeyboardVoice = 'guide' | GmInstrumentId;
+
 export function stringInstrument(track: PitchedTrack): StringInstrument {
   if (track.instrumentType === 'bass') return 'bass';
   if (track.instrumentType === 'acoustic-guitar') return 'acoustic';
@@ -457,6 +456,7 @@ export class AudioEngine {
   setSong(song: Song): void {
     const prev = this.song;
     this.song = song;
+    if (this.ctx && song !== prev) void this.ensureInstruments(song);
     if (this.ctx) this.syncChannels(song, false);
     if (this.state === 'playing' && prev !== song) {
       if (this.schedBar >= song.bars.length) {
@@ -558,21 +558,15 @@ export class AudioEngine {
     await this.resume();
     await drumSampler.whenCustomKitsReady();
     await Promise.all((this.song?.tracks ?? []).filter(isDrumTrack).map((t) => drumSampler.ensureKit(t.kit ?? 'rock', t.kitBase)));
+    await this.ensureInstruments(this.song);
     // Another play() may have started while we awaited (read via the getter: the state can change across awaits).
     if (this.transportState === 'playing') return;
     const ctx = this.ctx;
     if (!ctx) return;
     const song = this.song;
-    let barIndex = Math.max(0, Math.min(fromBar, song.bars.length - 1));
-    let startTick = 0;
-    if (this.state === 'paused' && this.pausedAt) {
-      barIndex = Math.min(this.pausedAt.barIndex, song.bars.length - 1);
-      startTick = this.pausedAt.tick;
-    }
-    if (this.loop && (barIndex < this.loop.start || barIndex > this.loop.end)) {
-      barIndex = this.loop.start;
-      startTick = 0;
-    }
+    const start = playStart(fromBar, song.bars.length, this.state === 'paused' ? this.pausedAt : null, this.loop);
+    const barIndex = start.bar;
+    const startTick = start.tick;
     this.pausedAt = null;
     this.endTime = null;
     this.markers = [];
@@ -599,6 +593,43 @@ export class AudioEngine {
     this.emit();
   }
 
+  /**
+   * Click-to-seek. Playing: everything already scheduled is flushed (voices that haven't started never sound, the
+   * rest fade in a few ms), the clock restarts at the bar's tick 0 and the playhead follows. Paused: resuming starts
+   * at the bar. Stopped: nothing to do here (the app's selected bar is where Play starts).
+   */
+  seek(barIndex: number): void {
+    const song = this.song;
+    const ctx = this.ctx;
+    if (!song) return;
+    const plan = planSeek(this.state, barIndex, song.bars.length, ctx?.currentTime ?? 0, (b) => this.secPerTick(b));
+    if (plan.kind === 'paused') {
+      this.pausedAt = plan.pausedAt;
+      this.emit();
+      return;
+    }
+    if (plan.kind !== 'reschedule' || !ctx) return;
+    this.flushVoices(ctx.currentTime);
+    this.endTime = null;
+    this.markers = [];
+    const c = plan.cursor;
+    this.schedBar = c.bar;
+    this.schedBarStart = c.barStart;
+    this.schedSecPerTick = c.secPerTick;
+    this.schedEventIdx = c.eventIdx;
+    this.lastScheduledTick = c.lastScheduledTick;
+    this.pushMarker();
+    this.schedule();
+    this.emit();
+  }
+
+  private flushVoices(now: number): void {
+    for (const v of this.liveVoices) v.release(now);
+    this.liveVoices.clear();
+    this.stringVoices.clear();
+    this.openHats.clear();
+  }
+
   stop(): void {
     this.haltAudio();
     this.pausedAt = null;
@@ -609,11 +640,7 @@ export class AudioEngine {
   private haltAudio(): void {
     if (this.timerId !== null) clearInterval(this.timerId);
     this.timerId = null;
-    const now = this.ctx?.currentTime ?? 0;
-    for (const v of this.liveVoices) v.release(now);
-    this.liveVoices.clear();
-    this.stringVoices.clear();
-    this.openHats.clear();
+    this.flushVoices(this.ctx?.currentTime ?? 0);
     this.markers = [];
     this.endTime = null;
   }
@@ -734,6 +761,7 @@ export class AudioEngine {
       harmonic: ev.harmonic,
       vibrato: shape.vibrato,
       glide: shape.glide,
+      dead: ev.dead,
     });
     this.stringVoices.set(ev.stringKey, voice);
     this.track_(voice);
@@ -776,10 +804,28 @@ export class AudioEngine {
       harmonic: boolean;
       vibrato?: boolean;
       glide?: { semitones: number; start: number; end: number };
+      dead?: boolean;
     },
   ): VoiceHandle {
     const kit = this.kit;
-    if (!kit) throw new Error('Audio engine not initialised');
+    const ctx = this.ctx;
+    if (!kit || !ctx) throw new Error('Audio engine not initialised');
+    // Sampled GM instrument when chosen and decoded; otherwise (classic engine, or samples unavailable) the synth.
+    const sound = trackSound(track);
+    if (sound.engine === 'sampled' && !o.dead) {
+      const id = noteInstrument(sound.instrument, o.palmMute);
+      const ready = instrumentSampler.isReady(id) ? id : sound.instrument;
+      const voice = instrumentSampler.play(ctx, dest, ready, {
+        time: o.time,
+        duration: o.duration,
+        midi: o.midi,
+        velocity: o.palmMute && ready === sound.instrument ? o.velocity * 0.8 : o.velocity,
+        glide: o.glide,
+        vibrato: o.vibrato,
+        release: o.palmMute ? 0.025 : undefined,
+      });
+      if (voice) return voice;
+    }
     if (track.instrumentType === 'synth') {
       return kit.playKeys(dest, { time: o.time, duration: o.duration, midi: o.midi, velocity: o.velocity, palmMute: o.palmMute, glide: o.glide });
     }
@@ -797,12 +843,92 @@ export class AudioEngine {
   /** Current playhead (derived from the audio clock), or null when not playing. */
   getPosition(): PlaybackPosition | null {
     const ctx = this.ctx;
-    if (!ctx || this.state !== 'playing' || this.markers.length === 0) return null;
-    const now = ctx.currentTime;
-    let marker = this.markers[0];
-    for (const m of this.markers) if (m.startTime <= now) marker = m;
-    const tick = Math.max(0, Math.min(marker.ticks - 1, (now - marker.startTime) / marker.secPerTick));
-    return { barIndex: marker.barIndex, tickInBar: tick, isPlaying: true };
+    if (!ctx || this.state !== 'playing') return null;
+    const p = positionAt(this.markers, ctx.currentTime);
+    return p ? { ...p, isPlaying: true } : null;
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Sampled instruments
+  // ------------------------------------------------------------------------------------------
+
+  /** Sampled instruments the song's tracks use (with the muted guitar behind clean electrics). */
+  private instrumentsOf(song: Song | null): GmInstrumentId[] {
+    const ids = new Set<GmInstrumentId>();
+    for (const t of song?.tracks ?? []) {
+      if (isDrumTrack(t)) continue;
+      const s = trackSound(t);
+      if (s.engine !== 'sampled') continue;
+      ids.add(s.instrument);
+      ids.add(noteInstrument(s.instrument, true));
+    }
+    return [...ids];
+  }
+
+  /** Decodes the sampled instruments of a song (those that fail play with the classic synth). */
+  async ensureInstruments(song: Song | null): Promise<void> {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const before = this.instrumentStatusKey;
+    await Promise.all(this.instrumentsOf(song).map((id) => instrumentSampler.ensure(ctx, id)));
+    if (this.instrumentStatusKey !== before) this.emit();
+  }
+
+  /** Loading state of one sampled instrument. */
+  instrumentStatus(id: GmInstrumentId): 'idle' | 'loading' | 'ready' | 'unavailable' {
+    return instrumentSampler.status(id);
+  }
+
+  /** Changes whenever an instrument finishes loading (re-render key for the Sound panel). */
+  get instrumentStatusKey(): string {
+    return instrumentSampler.bundled.map((id) => instrumentSampler.status(id)[0]).join('');
+  }
+
+  // ------------------------------------------------------------------------------------------
+  // Synth Keyboard (live notes, not part of the song)
+  // ------------------------------------------------------------------------------------------
+
+  private keyboardBus: GainNode | null = null;
+  private readonly keyboardVoices = new Map<number, VoiceHandle>();
+  private keyboardVoiceSeq = 0;
+
+  /** Prepares a keyboard voice (decodes its samples) so the first key press is instant. */
+  async prepareKeyboard(voice: KeyboardVoice): Promise<void> {
+    await this.resume();
+    if (voice !== 'guide' && this.ctx) await instrumentSampler.ensure(this.ctx, voice);
+  }
+
+  /** Starts a held keyboard note; returns a handle for keyboardNoteOff. */
+  keyboardNoteOn(midi: number, voice: KeyboardVoice, velocity = 0.85): number {
+    const ctx = this.ensureContext();
+    if (ctx.state !== 'running') void this.resume();
+    if (!this.keyboardBus && this.master) {
+      this.keyboardBus = ctx.createGain();
+      this.keyboardBus.gain.value = 0.9;
+      this.keyboardBus.connect(this.master);
+    }
+    const bus = this.keyboardBus ?? ctx.destination;
+    const t = ctx.currentTime + 0.005;
+    let handle: VoiceHandle | null = null;
+    if (voice !== 'guide') {
+      handle = instrumentSampler.play(ctx, bus, voice, { time: t, duration: 12, midi, velocity });
+      if (!handle) void instrumentSampler.ensure(ctx, voice);
+    }
+    handle ??= playGuideVoice(ctx, bus, midi, velocity, t);
+    const id = ++this.keyboardVoiceSeq;
+    this.keyboardVoices.set(id, handle);
+    return id;
+  }
+
+  keyboardNoteOff(id: number): void {
+    const v = this.keyboardVoices.get(id);
+    if (!v || !this.ctx) return;
+    v.release(this.ctx.currentTime);
+    this.keyboardVoices.delete(id);
+  }
+
+  allKeyboardNotesOff(): void {
+    for (const id of [...this.keyboardVoices.keys()]) this.keyboardNoteOff(id);
   }
 
   // ------------------------------------------------------------------------------------------
@@ -816,6 +942,7 @@ export class AudioEngine {
     this.syncChannels(this.song, false);
     const ch = this.channels.get(track.id);
     if (!ch) return null;
+    void this.ensureInstruments(this.song);
     return { ctx, dest: ch.input, channel: ch };
   }
 

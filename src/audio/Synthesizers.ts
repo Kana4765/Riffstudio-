@@ -285,6 +285,12 @@ export class SynthKit {
       release(time: number) {
         if (time >= releasedAt || time >= end) return;
         releasedAt = time;
+        if (time < t) {
+          // Released before it started (a seek flushed it): never sound.
+          out.gain.cancelScheduledValues(time);
+          out.gain.setValueAtTime(0, time);
+          return;
+        }
         const at = Math.max(time, t);
         out.gain.cancelScheduledValues(at);
         out.gain.setValueAtTime(1, at);
@@ -366,6 +372,11 @@ export class SynthKit {
       release(time: number) {
         if (time >= releasedAt || time >= end) return;
         releasedAt = time;
+        if (time < t) {
+          amp.gain.cancelScheduledValues(time);
+          amp.gain.setValueAtTime(0, time);
+          return;
+        }
         const at = Math.max(time, t);
         amp.gain.cancelScheduledValues(at);
         amp.gain.setTargetAtTime(0, at, 0.01);
@@ -450,6 +461,13 @@ export class SynthKit {
       release(time: number) {
         if (time >= releasedAt || time >= end) return;
         releasedAt = time;
+        if (time < start) {
+          for (const g of gains) {
+            g.gain.cancelScheduledValues(time);
+            g.gain.setValueAtTime(0, time);
+          }
+          return;
+        }
         const at = Math.max(time, start + 0.002);
         for (const g of gains) {
           g.gain.cancelScheduledValues(at);

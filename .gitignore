@@ -9,3 +9,7 @@ src-tauri/gen/schemas
 # Downloaded at install time by scripts/fetch-drum-kits.mjs
 src/assets/drumkits/*.js
 src/assets/drumkits/*.tmp
+
+# Downloaded at install time by scripts/fetch-instruments.mjs
+src/assets/instruments/*.js
+src/assets/instruments/*.tmp

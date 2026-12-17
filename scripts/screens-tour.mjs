@@ -130,8 +130,24 @@ export default ({ waitTab }) => {
         await esc(page);
         await id(page, 'tempo-button');
       }],
+      ['keyboard', async (page) => {
+        await esc(page);
+        await id(page, 'tab-edit');
+        await id(page, 'keyboard-toggle');
+        await page.getByTestId('kb-root').selectOption('2');
+        await page.getByTestId('kb-scale').selectOption('minor');
+      }],
+      ['keyboard-lock-labels', async (page) => {
+        await id(page, 'kb-lock');
+        await id(page, 'kb-labels');
+      }],
+      ['key-finder', async (page) => {
+        await id(page, 'more-menu');
+        await id(page, 'more-keyfinder');
+      }],
       ['drums-tracks', async (page) => {
         await esc(page);
+        await id(page, 'kb-close');
         await id(page, 'tab-tracks');
         await id(page, 'track-name-Drums');
       }],
@@ -254,7 +270,27 @@ export default ({ waitTab }) => {
         const box = await crash.boundingBox();
         if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
       }],
-      ['kit-picker', async (page) => id(page, 'lower-sound')],
+      ['keyboard', async (page) => {
+        await id(page, 'track-name-Rhythm Guitar L');
+        await id(page, 'lower-edit');
+        await id(page, 'keyboard-toggle');
+        await page.getByTestId('kb-root').selectOption('2');
+        await page.getByTestId('kb-scale').selectOption('minor');
+      }],
+      ['keyboard-lock-labels', async (page) => {
+        await id(page, 'kb-lock');
+        await id(page, 'kb-labels');
+      }],
+      ['key-finder', async (page) => {
+        await id(page, 'bar-menu');
+        await id(page, 'bar-keyfinder');
+      }],
+      ['kit-picker', async (page) => {
+        await esc(page);
+        await id(page, 'kb-close');
+        await id(page, 'track-name-Drums');
+        await id(page, 'lower-sound');
+      }],
       ['kit-manager', async (page) => id(page, 'manage-kits')],
       ['export-menu', async (page) => {
         await esc(page);
